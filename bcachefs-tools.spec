@@ -1,10 +1,3 @@
-# Requires forked dependencies, particularly a forked bindgen
-# Related: https://github.com/rust-lang/rust/issues/118018
-%bcond rust_vendorized 1
-
-# Not allowed in Fedora itself, which ships no out-of-tree kernel modules
-%bcond dkms 1
-
 # While there are no observable issues with LTO, Kent thinks it's bad,
 # so disable for now until more testing can be done.
 %global _lto_cflags %{nil}
@@ -42,17 +35,11 @@ Source0:        https://evilpiepirate.org/%{name}/%{name}-vendored-%{version}.ta
 Source1:        https://evilpiepirate.org/%{name}/%{name}-vendored-%{version}.tar.sign
 Source2:        https://git.kernel.org/pub/scm/docs/kernel/pgpkeys.git/plain/keys/13AB336D8DCA6E76.asc
 
-# Upstream patches
-
-# Upstreamable patches
-
-# Fedora-specific patches
-## Ensure that if DKMS is used, it always builds the module locally
-Patch1002:      bcachefs-tools-no-prebuilt-dkms.patch
+# Always build the kernel module locally, never download a prebuilt one
+Patch0:         bcachefs-tools-no-prebuilt-dkms.patch
 
 BuildRequires:  findutils
 BuildRequires:  gcc
-BuildRequires:  git-core
 BuildRequires:  openpgpverify
 BuildRequires:  make
 BuildRequires:  pkgconfig(blkid)
@@ -68,26 +55,10 @@ BuildRequires:  systemd-rpm-macros
 BuildRequires:  cargo-rpm-macros >= 25
 BuildRequires:  cargo
 BuildRequires:  rust
-%if %{with rust_vendorized}
 BuildRequires:  clang-devel
 BuildRequires:  llvm-devel
-%endif
 
-%if %{with dkms}
 Requires:       (dkms-bcachefs = %{version}-%{release} if kernel-core%{?_isa})
-%endif
-
-# Merge fuse subpackage back
-Obsoletes:      %{name}-fuse < %{version}-%{release}
-Provides:       %{name}-fuse = %{version}-%{release}
-Provides:       %{name}-fuse%{?_isa} = %{version}-%{release}
-Obsoletes:      fuse-%{name} < %{version}-%{release}
-Provides:       fuse-%{name} = %{version}-%{release}
-Provides:       fuse-%{name}-fuse%{?_isa} = %{version}-%{release}
-
-
-# Rust parts FTBFS on 32-bit arches
-ExcludeArch:    %{ix86} %{arm32}
 
 %description
 The bcachefs-tools package provides all the userspace programs needed to create,
@@ -96,10 +67,8 @@ check, modify and correct any inconsistencies in the bcachefs filesystem.
 %files
 %license COPYING
 %license LICENSE.rust-deps
-%if %{with rust_vendorized}
 %license cargo-vendor.txt
 %license COPYING.rust-dependencies
-%endif
 %doc doc/bcachefs-principles-of-operation.tex
 %doc doc/bcachefs.5.rst.tmpl
 %{_sbindir}/bcachefs
@@ -118,9 +87,6 @@ check, modify and correct any inconsistencies in the bcachefs filesystem.
 %{_sbindir}/fsck.fuseblk.bcachefs
 %{_sbindir}/mkfs.fuse.bcachefs
 %{_sbindir}/mkfs.fuseblk.bcachefs
-
-%if %{with dkms}
-%dnl ----------------------------------------------------------------------------
 
 %package -n dkms-bcachefs
 Summary:        Bcachefs kernel module managed by DKMS
@@ -162,31 +128,12 @@ fi
 %license COPYING
 %{_usrsrc}/bcachefs-%{kmodver}/
 
-%dnl ----------------------------------------------------------------------------
-%endif
-
-
 %prep
 # Verify the integrity of the sources
 zstdcat '%{SOURCE0}' | %{openpgpverify} --keyring='%{SOURCE2}' --signature='%{SOURCE1}' --data=-
-# Prep sources
-%autosetup -S git_am
-# Nothing calls it after Patch1002
+%autosetup -p1
+# Nothing calls it after the patch
 rm fs/scripts/fetch-module.sh
-%if ! %{with rust_vendorized}
-# Purge the vendor tree
-rm -rf vendor
-%endif
-
-
-%if ! %{with rust_vendorized}
-%generate_buildrequires
-%cargo_generate_buildrequires
-cd bch_bindgen
-%cargo_generate_buildrequires
-cd ../
-%endif
-
 
 %build
 # The makefile runs cargo with the RUSTFLAGS rpm exports. Not %%cargo_prep: it
@@ -195,22 +142,14 @@ export CARGO_NET_OFFLINE=true
 %make_build %{make_opts}
 %{cargo_license_summary}
 %{cargo_license} > LICENSE.rust-deps
-%{?with_rust_vendorized:%cargo_vendor_manifest}
-
+%cargo_vendor_manifest
 
 %install
 export CARGO_NET_OFFLINE=true
 %make_install %{make_opts}
 
-
 # Purge debian stuff
 rm -rfv %{buildroot}/%{_datadir}/initramfs-tools
-
-%if ! %{with dkms}
-# Purge dkms files
-rm -rf %{buildroot}%{_usrsrc}
-%endif
-
 
 %changelog
 %autochangelog

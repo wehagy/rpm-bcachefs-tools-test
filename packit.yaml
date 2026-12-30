@@ -1,7 +1,6 @@
 # https://packit.dev/docs/configuration/
 
 specfile_path: bcachefs-tools.spec
-upstream_package_name: bcachefs-tools
 downstream_package_name: bcachefs-tools
 
 # This repository has only the packaging. The sources come from upstream, as
