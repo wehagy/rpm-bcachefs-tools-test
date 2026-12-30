@@ -1,0 +1,19 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^bcachefs-tools\\.spec$/"],
+      "matchStrings": ["\\nVersion:\\s+(?<currentValue>\\S+)"],
+      "depNameTemplate": "bcachefs-tools",
+      "packageNameTemplate": "https://github.com/koverstreet/bcachefs-tools",
+      "datasourceTemplate": "git-tags",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
+  "semanticCommits": "disabled",
+  "commitMessageAction": "update",
+  "commitMessageTopic": "",
+  "commitMessageExtra": "to {{newVersion}}"
+}

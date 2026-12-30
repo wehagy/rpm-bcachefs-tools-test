@@ -1,0 +1,39 @@
+# https://packit.dev/docs/configuration/
+
+specfile_path: bcachefs-tools.spec
+upstream_package_name: bcachefs-tools
+downstream_package_name: bcachefs-tools
+
+# This repository has only the packaging. The sources come from upstream, as
+# the spec file says: Packit changes neither Version, Release nor Source.
+update_release: false
+srpm_build_deps:
+  - git-core
+  - rpmautospec
+  - rpmdevtools
+actions:
+  get-current-version:
+    - rpmspec -q --srpm --qf "%{version}" bcachefs-tools.spec
+  create-archive:
+    - spectool -g bcachefs-tools.spec
+    - bash -c "ls bcachefs-tools-vendored-*.tar.zst"
+  fix-spec-file:
+    - rpmautospec process-distgit bcachefs-tools.spec bcachefs-tools.spec
+
+jobs:
+  # Pull requests: temporary Copr project, users do not get these builds
+  - job: copr_build
+    trigger: pull_request
+    targets: &targets
+      - fedora-43-x86_64
+      - fedora-44-x86_64
+      - fedora-45-x86_64
+      - fedora-rawhide-x86_64
+
+  # main: what users install
+  - job: copr_build
+    trigger: commit
+    branch: main$
+    owner: wehagy
+    project: bcachefs
+    targets: *targets
