@@ -2,9 +2,6 @@
 # so disable for now until more testing can be done.
 %global _lto_cflags %{nil}
 
-# Userspace has no C sources left: debugsource would be empty, which rpm rejects
-%undefine _debugsource_packages
-
 # What DKMS registers the module as. Each package build needs its own: on an
 # upgrade, the old package's %%preun runs after the new one's %%post.
 %define kmodver %{version}-%{release}
