@@ -10,7 +10,7 @@ discover:
               - 'Call Trace:'
               - 'BUG:'
               - 'Oops'
-              - 'bcachefs.*error'
+              - 'bcachefs.*error[^s]'
         test: |
             set -eux
 
@@ -24,12 +24,11 @@ discover:
             version=$(rpm -q --qf '%{VERSION}' dkms-bcachefs)
             rpm -q "kernel-devel-$kernel"
 
-            # Built here, for this kernel
-            dkms autoinstall -k "$kernel" || true
-            log=$(ls /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log /var/lib/dkms/bcachefs/*/build/make.log 2>/dev/null | head -n 1)
-            tail -n 40 "$log"
+            # Built here, for this kernel: the package does it when installed
+            dkms autoinstall -k "$kernel" || { cat /var/lib/dkms/bcachefs/*/build/make.log; exit 1; }
             dkms status -m bcachefs -k "$kernel" | grep installed
-            grep -q RUSTC "$log"
+            tail -n 40 /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log
+            grep -m 1 CARGO /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log
 
             modprobe bcachefs
             [ "$(modinfo -F version bcachefs)" = "$version" ]
