@@ -24,9 +24,8 @@ discover:
             version=$(rpm -q --qf '%{VERSION}' dkms-bcachefs)
             rpm -q "kernel-devel-$kernel"
 
-            # Built here, for this kernel: the package does it when installed
-            dkms autoinstall -k "$kernel" || { cat /var/lib/dkms/bcachefs/*/build/make.log; exit 1; }
-            dkms status -m bcachefs -k "$kernel" | grep installed
+            # Installing the package builds the module, for this kernel
+            dkms status -m bcachefs -k "$kernel" | grep installed || { cat /var/lib/dkms/bcachefs/*/build/make.log; exit 1; }
             tail -n 40 /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log
             grep -m 1 CARGO /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log
 
