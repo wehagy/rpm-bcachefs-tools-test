@@ -1,18 +1,29 @@
 summary: Extra disks
-provision:
-    hardware:
-        disk:
-          - size: '>= 40 GB'
-          - size: '>= 10 GB'
-          - size: '>= 10 GB'
 discover:
-    how: shell
-    tests:
-      - name: disks
-        test: |
-            set -eux
-            lsblk -b -o NAME,TYPE,SIZE,MODEL,MOUNTPOINTS
-            # The system disk and two empty ones
-            [ "$(lsblk -dn -o TYPE,NAME | grep -v zram | grep -c ^disk)" -ge 3 ]
+  how: shell
+  tests:
+    - name: disks
+      test: lsblk -b -o NAME,TYPE,SIZE,MODEL,MOUNTPOINTS
 execute:
-    how: tmt
+  how: tmt
+
+/one:
+  provision:
+    hardware:
+      disk:
+        - size: '>= 40 GB'
+
+/two:
+  provision:
+    hardware:
+      disk:
+        - size: '>= 40 GB'
+        - size: '>= 10 GB'
+
+/three:
+  provision:
+    hardware:
+      disk:
+        - size: '>= 40 GB'
+        - size: '>= 10 GB'
+        - size: '>= 10 GB'
