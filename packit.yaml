@@ -26,3 +26,9 @@ jobs:
     targets:
       - fedora-all
 
+  # The same builds, installed in a virtual machine: tests.fmf
+  - job: tests
+    trigger: pull_request
+    targets:
+      - fedora-all
+

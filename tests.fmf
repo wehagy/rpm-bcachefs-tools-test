@@ -1,0 +1,51 @@
+summary: Build the kernel module with DKMS, load it and use a file system
+discover:
+    how: shell
+    tests:
+      - name: module
+        duration: 1h
+        test: |
+            set -eux
+
+            # The machine may start with a kernel older than the kernel-devel in the repositories
+            if [ "$TMT_REBOOT_COUNT" = 0 ]; then
+                dnf -y upgrade --refresh 'kernel*'
+                tmt-reboot
+            fi
+
+            kernel=$(uname -r)
+            version=$(rpm -q --qf '%{VERSION}' dkms-bcachefs)
+            rpm -q bcachefs-tools dkms-bcachefs "kernel-devel-$kernel"
+
+            # Built here, for this kernel
+            dkms autoinstall -k "$kernel" || true
+            log=$(ls /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log /var/lib/dkms/bcachefs/*/build/make.log 2>/dev/null | head -n 1)
+            tail -n 40 "$log"
+            dkms status -m bcachefs -k "$kernel" | grep installed
+            grep -q RUSTC "$log"
+
+            modprobe bcachefs
+            [ "$(modinfo -F version bcachefs)" = "$version" ]
+            bcachefs version | grep -F "$version"
+
+            # Two devices, two copies of the data
+            cd /var/tmp
+            truncate -s 4G disk1 disk2
+            disk1=$(losetup -f --show disk1)
+            disk2=$(losetup -f --show disk2)
+            mkfs.bcachefs --replicas=2 "$disk1" "$disk2"
+            mkdir -p mnt
+            mount -t bcachefs "$disk1:$disk2" mnt
+            cp -r /usr/share/doc /usr/lib/modules/"$kernel" mnt/
+            (cd mnt && find . -type f -exec sha256sum {} + > ../sums)
+            umount mnt
+
+            fsck.bcachefs -n "$disk1" "$disk2"
+            mount -t bcachefs "$disk1:$disk2" mnt
+            (cd mnt && sha256sum --quiet -c ../sums)
+            wc -l sums
+            umount mnt
+
+            ! dmesg | grep -E 'BUG:|Oops|kernel panic|bcachefs.*(ERROR|error)'
+execute:
+    how: tmt
