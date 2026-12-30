@@ -23,7 +23,7 @@ Copr project: [wehagy/bcachefs](https://copr.fedorainfracloud.org/coprs/wehagy/b
 ## 📥 Installation Instructions
 
 ```shell
-sudo dnf copr enable wehagy/bcachefs
+sudo dnf copr enable --vendor-change=to-repo wehagy/bcachefs
 sudo dnf install bcachefs-tools dkms-bcachefs
 ```
 

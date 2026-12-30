@@ -35,6 +35,7 @@ Source2:        https://git.kernel.org/pub/scm/docs/kernel/pgpkeys.git/plain/key
 # Always build the kernel module locally, never download a prebuilt one
 Patch0:         bcachefs-tools-no-prebuilt-dkms.patch
 
+BuildRequires:  dkms-rpm-macros
 BuildRequires:  findutils
 BuildRequires:  gcc
 BuildRequires:  openpgpverify
@@ -91,6 +92,8 @@ Requires:       cargo
 Requires:       clang-devel
 Requires:       diffutils
 Requires:       dkms >= 3.2.1
+Requires(post): dkms
+Requires(preun): dkms
 Requires:       kernel-devel >= 6.16
 Requires:       gcc
 Requires:       make
@@ -109,17 +112,10 @@ module to mount, create, check, modify and correct any inconsistencies in the bc
 filesystem.
 
 %preun -n dkms-bcachefs
-if [ "$(dkms status -m bcachefs -v %{kmodver})" ]; then
-   dkms remove -m bcachefs -v %{kmodver} --all || :
-fi
+%dkms_preun -m bcachefs -v %{kmodver}
 
 %post -n dkms-bcachefs
-if [ "$1" -ge "1" ]; then
-   if [ -f /usr/lib/dkms/common.postinst ]; then
-      /usr/lib/dkms/common.postinst bcachefs %{kmodver}
-      exit $?
-   fi
-fi
+%dkms_post -m bcachefs -v %{kmodver}
 
 %files -n dkms-bcachefs
 %license COPYING

@@ -10,13 +10,13 @@ discover:
             - 'Call Trace:'
             - 'BUG:'
             - 'Oops'
-            - 'bcachefs.*error[^s]'
+            - '\ssegfault\s'
+            - 'bcachefs.*error(?!s)'
       test: |
         set -eux
 
-        # The machine may start with a kernel older than the kernel-devel in the repositories
+        # Installing the package may bring a newer kernel than the running one
         if [ "$TMT_REBOOT_COUNT" = 0 ]; then
-            dnf -y upgrade --refresh 'kernel*'
             tmt-reboot
         fi
 

@@ -1,21 +1,12 @@
 # https://packit.dev/docs/configuration/
 
-specfile_path: bcachefs-tools.spec
 downstream_package_name: bcachefs-tools
 
-# This repository has only the packaging. The sources come from upstream, as
-# the spec file says: Packit changes neither Version, Release nor Source.
-update_release: false
+# This repository has only the packaging. With its own fix-spec-file, Packit
+# changes neither Version, Release nor Source, and downloads what the spec lists.
 srpm_build_deps:
-  - git-core
   - rpmautospec
-  - rpmdevtools
 actions:
-  get-current-version:
-    - rpmspec -q --srpm --qf "%{version}" bcachefs-tools.spec
-  create-archive:
-    - spectool -g bcachefs-tools.spec
-    - bash -c "ls bcachefs-tools-vendored-*.tar.zst"
   fix-spec-file:
     - rpmautospec process-distgit bcachefs-tools.spec bcachefs-tools.spec
 
