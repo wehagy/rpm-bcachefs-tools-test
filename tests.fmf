@@ -1,9 +1,16 @@
-summary: Build the kernel module with DKMS, load it and use a file system
+summary: Build, load and use the kernel module
 discover:
     how: shell
     tests:
       - name: module
         duration: 1h
+        check:
+          - how: dmesg
+            failure-pattern:
+              - 'Call Trace:'
+              - 'BUG:'
+              - 'Oops'
+              - 'bcachefs.*error'
         test: |
             set -eux
 
@@ -15,7 +22,7 @@ discover:
 
             kernel=$(uname -r)
             version=$(rpm -q --qf '%{VERSION}' dkms-bcachefs)
-            rpm -q bcachefs-tools dkms-bcachefs "kernel-devel-$kernel"
+            rpm -q "kernel-devel-$kernel"
 
             # Built here, for this kernel
             dkms autoinstall -k "$kernel" || true
@@ -45,7 +52,5 @@ discover:
             (cd mnt && sha256sum --quiet -c ../sums)
             wc -l sums
             umount mnt
-
-            ! dmesg | grep -E 'BUG:|Oops|kernel panic|bcachefs.*(ERROR|error)'
 execute:
     how: tmt
