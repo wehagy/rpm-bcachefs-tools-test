@@ -10,52 +10,26 @@ DKMS to get incorporated into the kernel image properly.
 
 This is unsafe and a vector for hijacks, so remove the mechanism.
 ---
- Makefile    |  1 -
- fs/Makefile | 19 -------------------
- 2 files changed, 20 deletions(-)
-
-diff --git a/Makefile b/Makefile
-index af0130d63..22632eeae 100644
---- a/Makefile
-+++ b/Makefile
-@@ -410,7 +410,6 @@ install_dkms: dkms/dkms.conf dkms/module-version.c
- 	cp -a fs/vendor/kernel-rust $(DESTDIR)$(DKMSDIR)/src/fs/bcachefs/vendor/
- 	$(INSTALL) -m0755 -D fs/scripts/getdents-layout.sh -t $(DESTDIR)$(DKMSDIR)/src/fs/bcachefs/scripts
- 	$(INSTALL) -m0755 -D fs/scripts/rust-is-available-dkms.sh -t $(DESTDIR)$(DKMSDIR)/src/fs/bcachefs/scripts
--	$(INSTALL) -m0755 -D fs/scripts/fetch-module.sh -t $(DESTDIR)$(DKMSDIR)/src/fs/bcachefs/scripts
- 	$(INSTALL) -m0644 -D signing/bcachefs-signing-ca.pem -t $(DESTDIR)$(DKMSDIR)/src/fs/bcachefs/scripts
- 	$(INSTALL) -m0644 -D dkms/module-version.c	-t $(DESTDIR)$(DKMSDIR)/src/fs/bcachefs
- 	$(INSTALL) -m0644 -D version.h			-t $(DESTDIR)$(DKMSDIR)/src/fs/bcachefs
 diff --git a/fs/Makefile b/fs/Makefile
-index 273524bf0..794f286b1 100644
 --- a/fs/Makefile
 +++ b/fs/Makefile
-@@ -2,25 +2,6 @@
- ifdef BCACHEFS_DKMS
+@@ -6,16 +6,9 @@
+ ifdef KBUILD_EXTMOD
  CONFIG_BCACHEFS_FS := m
- # Enable other features here?
--
--# Prebuilt-module fast path: before compiling, try to download a signed
--# bcachefs.ko already built for this exact kernel + bcachefs version. On a hit,
--# fetch-module.sh drops it where kbuild would emit the module and we build
--# nothing (empty CONFIG_BCACHEFS_FS) — DKMS then collects the fetched .ko as if
--# it had been compiled. Any miss (offline, no matching build, wrong vermagic, a
--# -dirty source tree the farm never builds) falls through to a normal local
--# compile. fetch-module.sh logs only to stderr, so stdout is empty unless a
--# module was placed, making the `hit` test unambiguous.
--bcachefs-version := $(shell sed -n 's/.*bcachefs_version "\(.*\)".*/\1/p' $(src)/version.h 2>/dev/null)
--ifneq ($(bcachefs-version),)
--ifeq ($(shell $(CONFIG_SHELL) $(src)/scripts/fetch-module.sh '$(KERNELRELEASE)' '$(bcachefs-version)' '$(obj)/bcachefs.ko' && echo hit),hit)
--CONFIG_BCACHEFS_FS :=
--endif
--else
--# No version means no lookup key — say so rather than silently compiling:
--# the missing file is the tell that this tree wasn't staged the supported way.
--$(warning bcachefs: no version in $(src)/version.h - not looking for a prebuilt module (version.h is staged by bcachefs-tools 'make install_dkms'; a hand-copied kernel fs/bcachefs/ tree lacks it))
--endif
- endif
  
- # DKMS / external module builds: bcachefs isn't in the host kernel's .config,
+-# If the build farm has a signed bcachefs.ko for this kernel and version,
+-# fetch-module.sh puts it where kbuild would put ours, and we build nothing.
+-# (It logs to stderr: stdout is our "hit" or nothing.) Not on clean, which
+-# reads this file too.
++# Not on clean, which reads this file too.
+ ifneq ($(.DEFAULT_GOAL),__clean)
+ ifneq ($(BCACHEFS_VERSION),)
+-ifeq ($(shell $(CONFIG_SHELL) $(src)/scripts/fetch-module.sh '$(KERNELRELEASE)' '$(BCACHEFS_VERSION)' '$(obj)/bcachefs.ko' && echo hit),hit)
+-CONFIG_BCACHEFS_FS :=
+-bcachefs-prebuilt := y
+-endif
+ # The module's version, in its .modinfo: init/module.rs, from the environment
+ RUSTFLAGS_mod.o += --cfg bch_version
+ else
 -- 
 2.55.0
-

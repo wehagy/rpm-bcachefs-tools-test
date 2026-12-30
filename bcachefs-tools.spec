@@ -2,18 +2,25 @@
 # Related: https://github.com/rust-lang/rust/issues/118018
 %bcond rust_vendorized 1
 
-# For non-Fedora builds
-%bcond dkms 0
+# Not allowed in Fedora itself, which ships no out-of-tree kernel modules
+%bcond dkms 1
 
 # While there are no observable issues with LTO, Kent thinks it's bad,
 # so disable for now until more testing can be done.
 %global _lto_cflags %{nil}
 
-%global make_opts VERSION="%{version}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
+# Userspace has no C sources left: debugsource would be empty, which rpm rejects
+%undefine _debugsource_packages
+
+# What DKMS registers the module as. Each package build needs its own: on an
+# upgrade, the old package's %%preun runs after the new one's %%post.
+%define kmodver %{version}-%{release}
+
+%define make_opts VERSION="%{version}" DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
 
 Name:           bcachefs-tools
-Version:        1.39.3
-Release:        2%{?dist}
+Version:        1.40.2
+Release:        %autorelease
 Summary:        Userspace tools for bcachefs
 
 # --- rust ---
@@ -40,8 +47,6 @@ Source2:        https://git.kernel.org/pub/scm/docs/kernel/pgpkeys.git/plain/key
 # Upstreamable patches
 
 # Fedora-specific patches
-## Ensure that the makefile doesn't run rust itself, so we can build with our flags properly
-Patch1001:      bcachefs-tools-no-make-rust.patch
 ## Ensure that if DKMS is used, it always builds the module locally
 Patch1002:      bcachefs-tools-no-prebuilt-dkms.patch
 
@@ -50,23 +55,16 @@ BuildRequires:  gcc
 BuildRequires:  git-core
 BuildRequires:  openpgpverify
 BuildRequires:  make
-BuildRequires:  libaio-devel
-BuildRequires:  libattr-devel
 BuildRequires:  pkgconfig(blkid)
-BuildRequires:  pkgconfig(libkeyutils)
+BuildRequires:  pkgconfig(dracut)
 BuildRequires:  pkgconfig(liblz4)
-BuildRequires:  pkgconfig(libsodium)
-BuildRequires:  pkgconfig(libudev)
-BuildRequires:  pkgconfig(libunwind)
 BuildRequires:  pkgconfig(liburcu)
 BuildRequires:  pkgconfig(libzstd)
 BuildRequires:  pkgconfig(systemd)
 BuildRequires:  pkgconfig(udev)
-BuildRequires:  pkgconfig(uuid)
 BuildRequires:  pkgconfig(zlib)
 BuildRequires:  systemd-rpm-macros
 
-BuildRequires:  bindgen-cli
 BuildRequires:  cargo-rpm-macros >= 25
 BuildRequires:  cargo
 BuildRequires:  rust
@@ -112,25 +110,31 @@ check, modify and correct any inconsistencies in the bcachefs filesystem.
 %{_udevrulesdir}/64-bcachefs.rules
 %{_unitdir}/bcachefs-wait-devices@.service
 %{_systemdgeneratordir}/bcachefs-mount-generator
+%{_prefix}/lib/dracut/modules.d/90bcachefs/
 %{bash_completions_dir}/bcachefs
 %{_sbindir}/mount.fuse.bcachefs
+%{_sbindir}/mount.fuseblk.bcachefs
 %{_sbindir}/fsck.fuse.bcachefs
+%{_sbindir}/fsck.fuseblk.bcachefs
 %{_sbindir}/mkfs.fuse.bcachefs
+%{_sbindir}/mkfs.fuseblk.bcachefs
 
 %if %{with dkms}
 %dnl ----------------------------------------------------------------------------
 
 %package -n dkms-bcachefs
 Summary:        Bcachefs kernel module managed by DKMS
-Requires:       bindgen-cli
 Requires:       cargo
+Requires:       clang-devel
 Requires:       diffutils
 Requires:       dkms >= 3.2.1
+Requires:       kernel-devel >= 6.16
 Requires:       gcc
 Requires:       make
 Requires:       perl
 Requires:       python3
-Requires:       rust
+Requires:       rust >= 1.89
+Requires:       rust-src
 
 Requires:       %{name} = %{version}-%{release}
 
@@ -142,21 +146,21 @@ module to mount, create, check, modify and correct any inconsistencies in the bc
 filesystem.
 
 %preun -n dkms-bcachefs
-if [  "$(dkms status -m bcachefs -v %{version})" ]; then
-   dkms remove -m bcachefs -v %{version} --all --rpm_safe_upgrade
+if [ "$(dkms status -m bcachefs -v %{kmodver})" ]; then
+   dkms remove -m bcachefs -v %{kmodver} --all || :
 fi
 
 %post -n dkms-bcachefs
 if [ "$1" -ge "1" ]; then
    if [ -f /usr/lib/dkms/common.postinst ]; then
-      /usr/lib/dkms/common.postinst bcachefs %{version}
+      /usr/lib/dkms/common.postinst bcachefs %{kmodver}
       exit $?
    fi
 fi
 
 %files -n dkms-bcachefs
 %license COPYING
-%{_usrsrc}/bcachefs-%{version}/
+%{_usrsrc}/bcachefs-%{kmodver}/
 
 %dnl ----------------------------------------------------------------------------
 %endif
@@ -167,6 +171,8 @@ fi
 zstdcat '%{SOURCE0}' | %{openpgpverify} --keyring='%{SOURCE2}' --signature='%{SOURCE1}' --data=-
 # Prep sources
 %autosetup -S git_am
+# Nothing calls it after Patch1002
+rm fs/scripts/fetch-module.sh
 %if ! %{with rust_vendorized}
 # Purge the vendor tree
 rm -rf vendor
@@ -183,15 +189,17 @@ cd ../
 
 
 %build
+# The makefile runs cargo with the RUSTFLAGS rpm exports. Not %%cargo_prep: it
+# would replace upstream's .cargo/config.toml, which the build needs.
+export CARGO_NET_OFFLINE=true
 %make_build %{make_opts}
-%cargo_prep %{?with_rust_vendorized:-v vendor}
-%cargo_build
 %{cargo_license_summary}
 %{cargo_license} > LICENSE.rust-deps
 %{?with_rust_vendorized:%cargo_vendor_manifest}
 
 
 %install
+export CARGO_NET_OFFLINE=true
 %make_install %{make_opts}
 
 
@@ -205,173 +213,4 @@ rm -rf %{buildroot}%{_usrsrc}
 
 
 %changelog
-* Fri Oct 30 2026 Jakub Jelen <jjelen@redhat.com> - 1.39.3-2
-- Verify upstream source signatures with openpgpverify
-
-* Sun Aug 30 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.39.3-1
-- Update to version 1.39.3
-- Resolves: rhbz#2496903
-- Add patch to disable external bcachefs.ko fetch in dkms
-
-* Wed Jul 15 2026 Fedora Release Engineering <releng@fedoraproject.org> - 1.38.6-2
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_45_Mass_Rebuild
-
-* Thu Jun 18 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.38.6-1
-- Update to version 1.38.6
-- Resolves: rhbz#2468640
-
-* Sun May 10 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.38.3-1
-- Update to version 1.38.3
-- Resolves: rhbz#2468640
-
-* Sun May 10 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.38.2-1
-- Update to version 1.38.2
-- Resolves: rhbz#2464701
-
-* Sun Apr 19 2026 Packit <hello@packit.dev> - 1.38.0-1
-- Update to version 1.38.0
-- Resolves: rhbz#2459563
-
-* Tue Apr 07 2026 Packit <hello@packit.dev> - 1.37.5-1
-- Update to version 1.37.5
-- Resolves: rhbz#2456315
-
-* Sun Mar 29 2026 Packit <hello@packit.dev> - 1.37.4-1
-- Update to version 1.37.4
-- Resolves: rhbz#2452887
-
-* Sat Mar 21 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.37.3-1
-- Update to version 1.37.3
-- Resolves: rhbz#2449800
-- Drop fixes included in this release
-
-* Wed Mar 18 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.37.2-1
-- Update to version 1.37.2
-- Resolves: rhbz#2447761
-- Backport fixes for various altarch build failures
-
-* Sat Feb 07 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.36.1-1
-- Update to version 1.36.1
-  Resolves: rhbz#2430357
-- Drop patch included in this release
-
-* Fri Jan 16 2026 Fedora Release Engineering <releng@fedoraproject.org> - 1.35.0-3
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_44_Mass_Rebuild
-
-* Fri Jan 16 2026 Fedora Release Engineering <releng@fedoraproject.org> - 1.35.0-2
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_44_Mass_Rebuild
-
-* Thu Jan 15 2026 Neal Gompa <ngompa@fedoraproject.org> - 1.35.0-1
-- Update to version 1.35.0
-  Resolves: rhbz#2419155
-- Add patch to fix build with Linux 6.19+ headers
-
-* Mon Nov 10 2025 Packit <hello@packit.dev> - 1.32.1-1
-- Update to version 1.32.1
-- Resolves: rhbz#2413809
-
-* Sun Nov 09 2025 Packit <hello@packit.dev> - 1.32.0-1
-- Update to version 1.32.0
-- Resolves: rhbz#2413666
-
-* Tue Nov 04 2025 Packit <hello@packit.dev> - 1.31.13-1
-- Update to version 1.31.13
-- Resolves: rhbz#2399672
-
-* Sat Sep 27 2025 Neal Gompa <ngompa@fedoraproject.org> - 1.31.5-1
-- Update to 1.31.5
-
-* Wed Sep 24 2025 Neal Gompa <ngompa@fedoraproject.org> - 1.31.3-1
-- Update to 1.31.3
-
-* Fri Sep 19 2025 Neal Gompa <ngompa@fedoraproject.org> - 1.31.2-1
-- Update to 1.31.2
-
-* Thu Sep 18 2025 Neal Gompa <ngompa@fedoraproject.org> - 1.31.1-1
-- Update to 1.31.1
-
-* Sun Sep 14 2025 Neal Gompa <ngompa@fedoraproject.org> - 1.31.0-1
-- Update to 1.31.0
-
-* Wed Jul 23 2025 Fedora Release Engineering <releng@fedoraproject.org> - 1.25.2-2
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_43_Mass_Rebuild
-
-* Sat Apr 19 2025 Neal Gompa <ngompa@fedoraproject.org> - 1.25.2-1
-- Update to 1.25.2
-
-* Thu Feb 13 2025 Neal Gompa <ngompa@fedoraproject.org> - 1.20.0-1
-- Update to 1.20.0
-- Backport fix to build with GCC 15
-- Drop 32-bit architectures as they FTBFS on the Rust parts
-
-* Thu Jan 16 2025 Fedora Release Engineering <releng@fedoraproject.org> - 1.13.0-2
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_42_Mass_Rebuild
-
-* Thu Oct 10 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.13.0-1
-- Update to 1.13.0
-- Remove unusable condition to build without rust (it's been required for a while)
-
-* Thu Aug 29 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.11.0-1
-- Update to 1.11.0
-
-* Wed Jul 17 2024 Fedora Release Engineering <releng@fedoraproject.org> - 1.7.0-2
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_41_Mass_Rebuild
-
-* Sun May 12 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.7.0-1
-- Update to 1.7.0
-
-* Fri Feb 23 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.6.4-1
-- Update to 1.6.4
-- Drop backported patches
-
-* Fri Feb 23 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.6.3-2
-- Backport patches to fix the build
-
-* Tue Feb 20 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.6.3-1
-- Update to 1.6.3
-
-* Fri Feb 16 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.6.2-1
-- Update to 1.6.2
-
-* Wed Feb 14 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.6.1-1
-- Update to 1.6.1
-
-* Tue Jan 23 2024 Fedora Release Engineering <releng@fedoraproject.org> - 1.4.1-3
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_40_Mass_Rebuild
-
-* Fri Jan 19 2024 Fedora Release Engineering <releng@fedoraproject.org> - 1.4.1-2
-- Rebuilt for https://fedoraproject.org/wiki/Fedora_40_Mass_Rebuild
-
-* Mon Jan 15 2024 Neal Gompa <ngompa@fedoraproject.org> - 1.4.1-1
-- Update to 1.4.1
-
-* Sun Dec 24 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.4.0-1
-- Update to 1.4.0
-- Backport patch to move systemd unit helpers to libexecdir
-- Backport patch to fix builds on 32-bit architectures
-
-* Tue Dec 05 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.3.5-1
-- Update to 1.3.5
-
-* Mon Nov 20 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.3.4-3
-- Verify signatures for sources
-
-* Sun Nov 19 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.3.4-2
-- Disable LTO for now
-
-* Fri Nov 17 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.3.4-1
-- Update to 1.3.4
-
-* Wed Nov 08 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.3.3-1
-- Update to 1.3.3
-
-* Tue Nov 07 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.3.2-1
-- Update to 1.3.2
-- Use vendorized rust for now
-
-* Sat Nov 04 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.3.1-1
-- Update to 1.3.1
-
-* Wed Nov 01 2023 Neal Gompa <ngompa@fedoraproject.org> - 1.2^git20231027.d320a4e-1
-- Initial package
-
+%autochangelog
