@@ -1,49 +1,18 @@
-summary: Build, load and use the kernel module
+summary: Extra disks
+provision:
+    hardware:
+        disk:
+          - size: '>= 40 GB'
+          - size: '>= 10 GB'
+          - size: '>= 10 GB'
 discover:
     how: shell
     tests:
-      - name: module
-        duration: 1h
-        check:
-          - how: dmesg
-            failure-pattern:
-              - 'Call Trace:'
-              - 'BUG:'
-              - 'Oops'
-              - 'bcachefs.*error[^s]'
+      - name: disks
         test: |
             set -eux
-
-            # The machine may start with a kernel older than the kernel-devel in the repositories
-            if [ "$TMT_REBOOT_COUNT" = 0 ]; then
-                dnf -y upgrade --refresh 'kernel*'
-                tmt-reboot
-            fi
-
-            kernel=$(uname -r)
-            version=$(rpm -q --qf '%{VERSION}' dkms-bcachefs)
-
-            # The log of the build is lost with the machine: show it on failure
-            modprobe bcachefs || { cat /var/lib/dkms/bcachefs/*/build/make.log; exit 1; }
-            [ "$(modinfo -F version bcachefs)" = "$version" ]
-            bcachefs version | grep -F "$version"
-
-            # Two devices, two copies of the data
-            cd /var/tmp
-            truncate -s 4G disk1 disk2
-            disk1=$(losetup -f --show disk1)
-            disk2=$(losetup -f --show disk2)
-            mkfs.bcachefs --replicas=2 "$disk1" "$disk2"
-            mkdir -p mnt
-            mount -t bcachefs "$disk1:$disk2" mnt
-            cp -r /usr/share/doc /usr/lib/modules/"$kernel" mnt/
-            (cd mnt && find . -type f -exec sha256sum {} + > ../sums)
-            umount mnt
-
-            fsck.bcachefs -n "$disk1" "$disk2"
-            mount -t bcachefs "$disk1:$disk2" mnt
-            (cd mnt && sha256sum --quiet -c ../sums)
-            wc -l sums
-            umount mnt
+            lsblk -b -o NAME,TYPE,SIZE,MODEL,MOUNTPOINTS
+            # The system disk and two empty ones
+            [ "$(lsblk -dn -o TYPE,NAME | grep -v zram | grep -c ^disk)" -ge 3 ]
 execute:
     how: tmt

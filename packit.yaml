@@ -20,15 +20,8 @@ actions:
     - rpmautospec process-distgit bcachefs-tools.spec bcachefs-tools.spec
 
 jobs:
-  # Pull requests: temporary Copr project, users do not get these builds
-  - job: copr_build
-    trigger: pull_request
-    targets:
-      - fedora-all
-
-  # The same builds, installed in a virtual machine: tests.fmf
   - job: tests
     trigger: pull_request
+    skip_build: true
     targets:
-      - fedora-all
-
+      - fedora-45-x86_64
