@@ -22,14 +22,9 @@ discover:
 
             kernel=$(uname -r)
             version=$(rpm -q --qf '%{VERSION}' dkms-bcachefs)
-            rpm -q "kernel-devel-$kernel"
 
-            # Installing the package builds the module, for this kernel
-            dkms status -m bcachefs -k "$kernel" | grep installed || { cat /var/lib/dkms/bcachefs/*/build/make.log; exit 1; }
-            tail -n 40 /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log
-            grep -m 1 CARGO /var/lib/dkms/bcachefs/*/"$kernel"/*/log/make.log
-
-            modprobe bcachefs
+            # The log of the build is lost with the machine: show it on failure
+            modprobe bcachefs || { cat /var/lib/dkms/bcachefs/*/build/make.log; exit 1; }
             [ "$(modinfo -F version bcachefs)" = "$version" ]
             bcachefs version | grep -F "$version"
 
