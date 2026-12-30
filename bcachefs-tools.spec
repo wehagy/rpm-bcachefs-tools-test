@@ -19,7 +19,7 @@
 %define make_opts VERSION="%{version}" DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
 
 Name:           bcachefs-tools
-Version:        1.40.2
+Version:        1.39.3
 Release:        %autorelease
 Summary:        Userspace tools for bcachefs
 
