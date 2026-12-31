@@ -5,7 +5,7 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["/^bcachefs-tools\\.spec$/"],
-      "matchStrings": ["\\nVersion:\\s+(?<currentValue>\\S+)"],
+      "matchStrings": ["\\nVersion:\\s+(?<currentValue>\\S+)\\n# Upstream commit: (?<currentDigest>[a-f0-9]{40})"],
       "depNameTemplate": "bcachefs-tools",
       "packageNameTemplate": "https://github.com/koverstreet/bcachefs-tools",
       "datasourceTemplate": "git-tags",
@@ -13,8 +13,7 @@
     }
   ],
   "semanticCommits": "disabled",
-  "commitMessageAction": "update",
   "commitMessageTopic": "",
   "commitMessageExtra": "to {{newVersion}}",
-  "commitBody": "Upstream tag: v{{newVersion}}"
+  "commitBody": "Upstream tag: v{{newVersion}}\nUpstream commit: {{newDigestShort}}"
 }

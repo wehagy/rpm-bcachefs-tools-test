@@ -10,6 +10,7 @@
 
 Name:           bcachefs-tools
 Version:        1.39.3
+# Upstream commit: 9cc4c780893928cc4f043e4c1110d58bbed28550
 Release:        %autorelease
 Summary:        Userspace tools for bcachefs
 
