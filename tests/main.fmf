@@ -1,0 +1,35 @@
+# The scenarios follow https://github.com/koverstreet/ktest
+framework: beakerlib
+duration: 30m
+require: [fio, xfsprogs]
+
+check:
+  - how: dmesg
+    failure-pattern: ['Call Trace:', 'BUG:', 'Oops', '\ssegfault\s', 'bcachefs.*error(?!s)']
+
+# First: it restarts the machine
+/module:
+  summary: The module is built, loaded and keeps the data
+  order: 10
+  duration: 1h
+  test: ./module.sh
+
+/snapshot:
+  summary: A snapshot survives changes to the original
+  test: ./snapshot.sh
+
+/power-loss:
+  summary: Saved data survives a sudden stop
+  test: ./power-loss.sh
+
+/corruption:
+  summary: The other copy repairs a device full of garbage
+  test: ./corruption.sh
+  # Without the last pattern: bcachefs reports the errors made on purpose
+  check:
+    - how: dmesg
+      failure-pattern: ['Call Trace:', 'BUG:', 'Oops', '\ssegfault\s']
+
+/lost-disk:
+  summary: A new disk takes the place of a lost one
+  test: ./lost-disk.sh
