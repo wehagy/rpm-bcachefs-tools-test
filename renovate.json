@@ -16,5 +16,5 @@
   "commitMessageAction": "update",
   "commitMessageTopic": "",
   "commitMessageExtra": "to {{newVersion}}",
-  "commitBody": "Upstream tag: v{{newVersion}}\nUpstream commit: {{newDigestShort}}"
+  "commitBody": "Upstream tag: v{{newVersion}}"
 }
