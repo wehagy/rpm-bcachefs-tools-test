@@ -1,0 +1,35 @@
+From 1829d9d679845db73f039390a403baf257591572 Mon Sep 17 00:00:00 2001
+From: Neal Gompa <ngompa@fedoraproject.org>
+Date: Sun, 30 Aug 2026 09:40:39 -0400
+Subject: [PATCH] dkms: Always build the kernel module locally
+
+Upstream introduced a funky setup where it will attempt to detect
+the kernel build and download a matching ko file from bcachefs.org
+instead of doing a real build, and then pass the built artifact into
+DKMS to get incorporated into the kernel image properly.
+
+This is unsafe and a vector for hijacks, so remove the mechanism.
+---
+diff --git a/fs/Makefile b/fs/Makefile
+--- a/fs/Makefile
++++ b/fs/Makefile
+@@ -6,16 +6,9 @@
+ ifdef KBUILD_EXTMOD
+ CONFIG_BCACHEFS_FS := m
+ 
+-# If the build farm has a signed bcachefs.ko for this kernel and version,
+-# fetch-module.sh puts it where kbuild would put ours, and we build nothing.
+-# (It logs to stderr: stdout is our "hit" or nothing.) Not on clean, which
+-# reads this file too.
++# Not on clean, which reads this file too.
+ ifneq ($(.DEFAULT_GOAL),__clean)
+ ifneq ($(BCACHEFS_VERSION),)
+-ifeq ($(shell $(CONFIG_SHELL) $(src)/scripts/fetch-module.sh '$(KERNELRELEASE)' '$(BCACHEFS_VERSION)' '$(obj)/bcachefs.ko' && echo hit),hit)
+-CONFIG_BCACHEFS_FS :=
+-bcachefs-prebuilt := y
+-endif
+ # The module's version, in its .modinfo: init/module.rs, from the environment
+ RUSTFLAGS_mod.o += --cfg bch_version
+ else
+-- 
+2.55.0

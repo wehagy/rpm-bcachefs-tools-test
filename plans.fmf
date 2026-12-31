@@ -1,0 +1,5 @@
+summary: Build, load and use the kernel module
+discover:
+  how: fmf
+execute:
+  how: tmt
