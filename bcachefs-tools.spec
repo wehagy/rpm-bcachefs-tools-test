@@ -27,8 +27,12 @@ Source2:        https://git.kernel.org/pub/scm/docs/kernel/pgpkeys.git/plain/key
 # Always build the kernel module locally, never download a prebuilt one
 Patch0:         bcachefs-tools-no-prebuilt-dkms.patch
 
+# Rust parts FTBFS on 32-bit arches
+ExcludeArch:    %{ix86} %{arm32}
+
 BuildRequires:  cargo
 BuildRequires:  cargo-rpm-macros
+# bindgen runs clang and loads libclang; the -devel packages are not needed
 BuildRequires:  clang
 BuildRequires:  clang-libs
 BuildRequires:  dkms-rpm-macros
@@ -52,6 +56,57 @@ Requires:       (dkms-bcachefs = %{version}-%{release} if kernel-core%{?_isa})
 %description
 The bcachefs-tools package provides all the userspace programs needed to create,
 check, modify and correct any inconsistencies in the bcachefs filesystem.
+
+%package -n dkms-bcachefs
+Summary:        Bcachefs kernel module managed by DKMS
+BuildArch:      noarch
+
+Requires:       %{name} = %{version}-%{release}
+Requires:       cargo
+Requires:       clang-libs
+Requires:       diffutils
+# Older ones do not rebuild the module for every kernel after an update
+Requires:       dkms >= 3.5.0
+Requires(post): dkms
+Requires(preun): dkms
+Requires:       gcc
+Requires:       kernel-devel
+Requires:       make
+Requires:       rust
+Requires:       rust-src
+
+%description -n dkms-bcachefs
+This package is an implementation of bcachefs built using DKMS to offer the kernel
+module to mount, create, check, modify and correct any inconsistencies in the bcachefs
+filesystem.
+
+%prep
+# Verify the authenticity and integrity of the sources
+zstdcat '%{SOURCE0}' | %{openpgpverify} --keyring='%{SOURCE2}' --signature='%{SOURCE1}' --data=-
+%autosetup -p1
+# Nothing calls it after the patch
+rm fs/scripts/fetch-module.sh
+
+%build
+# No %%cargo_prep: it would delete upstream's .cargo/config.toml, which the build needs
+export CARGO_NET_OFFLINE=true
+%make_build %{make_opts}
+%{cargo_license_summary}
+%{cargo_license} > LICENSE.rust-deps
+%cargo_vendor_manifest
+
+%install
+export CARGO_NET_OFFLINE=true
+%make_install %{make_opts}
+
+# Purge debian stuff
+rm -rfv %{buildroot}/%{_datadir}/initramfs-tools
+
+%post -n dkms-bcachefs
+%dkms_post -m bcachefs -v %{kmodver}
+
+%preun -n dkms-bcachefs
+%dkms_preun -m bcachefs -v %{kmodver}
 
 %files
 %license COPYING
@@ -77,61 +132,9 @@ check, modify and correct any inconsistencies in the bcachefs filesystem.
 %{_sbindir}/mkfs.fuse.bcachefs
 %{_sbindir}/mkfs.fuseblk.bcachefs
 
-%package -n dkms-bcachefs
-Summary:        Bcachefs kernel module managed by DKMS
-BuildArch:      noarch
-
-Requires:       %{name} = %{version}-%{release}
-Requires:       cargo
-Requires:       clang-libs
-Requires:       diffutils
-# Older ones do not rebuild the module for every kernel after an update
-Requires:       dkms >= 3.5.0
-Requires(post): dkms
-Requires(preun): dkms
-Requires:       gcc
-Requires:       kernel-devel
-Requires:       make
-Requires:       rust
-Requires:       rust-src
-
-%description -n dkms-bcachefs
-This package is an implementation of bcachefs built using DKMS to offer the kernel
-module to mount, create, check, modify and correct any inconsistencies in the bcachefs
-filesystem.
-
-%preun -n dkms-bcachefs
-%dkms_preun -m bcachefs -v %{kmodver}
-
-%post -n dkms-bcachefs
-%dkms_post -m bcachefs -v %{kmodver}
-
 %files -n dkms-bcachefs
 %license COPYING
 %{_usrsrc}/bcachefs-%{kmodver}/
-
-%prep
-# Verify the integrity of the sources
-zstdcat '%{SOURCE0}' | %{openpgpverify} --keyring='%{SOURCE2}' --signature='%{SOURCE1}' --data=-
-%autosetup -p1
-# Nothing calls it after the patch
-rm fs/scripts/fetch-module.sh
-
-%build
-# The makefile runs cargo with the RUSTFLAGS rpm exports. Not %%cargo_prep: it
-# would replace upstream's .cargo/config.toml, which the build needs.
-export CARGO_NET_OFFLINE=true
-%make_build %{make_opts}
-%{cargo_license_summary}
-%{cargo_license} > LICENSE.rust-deps
-%cargo_vendor_manifest
-
-%install
-export CARGO_NET_OFFLINE=true
-%make_install %{make_opts}
-
-# Purge debian stuff
-rm -rfv %{buildroot}/%{_datadir}/initramfs-tools
 
 %changelog
 %autochangelog

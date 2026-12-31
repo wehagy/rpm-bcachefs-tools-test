@@ -43,5 +43,5 @@ sudo dnf install bcachefs-tools dkms-bcachefs
 ---
 
 > [!NOTE]
-> The kernel module is tested on `x86_64` and `aarch64`. On `ppc64le` and `s390x` the packages are built, but the module is not tested.\
+> The kernel module is tested on `x86_64` and `aarch64`. On `ppc64le` the packages are built, but the module is not tested.\
 > RHEL / CentOS Stream is not supported.
