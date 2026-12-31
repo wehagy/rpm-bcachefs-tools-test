@@ -29,6 +29,7 @@ Patch0:         bcachefs-tools-no-prebuilt-dkms.patch
 
 BuildRequires:  dkms-rpm-macros
 BuildRequires:  gcc
+BuildRequires:  strace
 BuildRequires:  openpgpverify
 BuildRequires:  make
 BuildRequires:  pkgconfig(blkid)
@@ -122,14 +123,24 @@ rm fs/scripts/fetch-module.sh
 # The makefile runs cargo with the RUSTFLAGS rpm exports. Not %%cargo_prep: it
 # would replace upstream's .cargo/config.toml, which the build needs.
 export CARGO_NET_OFFLINE=true
-%make_build %{make_opts}
+strace -f --seccomp-bpf -qq -e trace=execve,openat -o "|awk -F'\"' '!s[\$2]++ {print \$2}' > $HOME/trace.build" %make_build %{make_opts}
 %{cargo_license_summary}
 %{cargo_license} > LICENSE.rust-deps
 %cargo_vendor_manifest
 
 %install
 export CARGO_NET_OFFLINE=true
-%make_install %{make_opts}
+strace -f --seccomp-bpf -qq -e trace=execve,openat -o "|awk -F'\"' '!s[\$2]++ {print \$2}' > $HOME/trace.install" %make_install %{make_opts}
+
+# Census: the packages whose files were opened or run
+for t in build install; do
+    grep '^/' $HOME/trace.$t | grep -vE "^($PWD|%{buildroot}|/proc|/dev|/tmp|/sys)" | sort -u | while read -r p; do if [ -f "$p" ]; then readlink -f "$p"; fi; done | sort -u > $HOME/files.$t || :
+    echo "CENSUS-$t files $(wc -l < $HOME/files.$t)"
+    xargs -d '\n' rpm -qf --qf '%%{NAME}\n' < $HOME/files.$t 2>/dev/null | sort | uniq -c | sed "s/^/CENSUS-$t PKG /" || :
+    grep -E '^/usr/(s?bin|libexec)/' $HOME/files.$t | tr '\n' ' ' | fold -w 900 | sed "s/^/CENSUS-$t RUN /" || :
+    echo
+    grep -E 'clang|llvm' $HOME/files.$t | head -40 | sed "s/^/CENSUS-$t LLVM /" || :
+done
 
 # Purge debian stuff
 rm -rfv %{buildroot}/%{_datadir}/initramfs-tools

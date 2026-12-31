@@ -35,4 +35,21 @@ rlJournalStart
         run "check_sums mnt"
         run "umount mnt"
     rlPhaseEnd
+    rlPhaseStartTest "Census: what a build of the module opens and runs"
+        kmod=$(basename /usr/src/bcachefs-*) && kmod=${kmod#bcachefs-}
+        kver=$(uname -r)
+        rlRun "dkms unbuild -m bcachefs -v $kmod -k $kver > /dev/null 2>&1" 0-255
+        strace -f --seccomp-bpf -qq -e trace=execve,openat -o "|awk -F'\"' '!s[\$2]++ {print \$2}' > /var/tmp/trace" \
+            dkms build -m bcachefs -v "$kmod" -k "$kver" 2>&1 | tail -n 5
+        rlRun "dkms status -m bcachefs"
+        grep '^/' /var/tmp/trace | grep -vE '^/(proc|dev|tmp|sys|var|run)' | sort -u | while read -r p; do
+            if [ -f "$p" ]; then readlink -f "$p"; fi
+        done | sort -u > /var/tmp/files
+        echo "CENSUS files $(wc -l < /var/tmp/files)"
+        xargs -d '\n' rpm -qf --qf '%{NAME}\n' < /var/tmp/files 2>/dev/null | sort | uniq -c | sed 's/^/CENSUS PKG /'
+        grep -E '^/usr/(s?bin|libexec)/' /var/tmp/files | tr '\n' ' ' | fold -w 900 | sed 's/^/CENSUS RUN /'
+        echo
+        grep -E 'clang|llvm|perl|python' /var/tmp/files | head -n 40 | sed 's/^/CENSUS LLVM /'
+        rlRun "dkms install -m bcachefs -v $kmod -k $kver > /dev/null 2>&1" 0-255
+    rlPhaseEnd
 rlJournalEnd

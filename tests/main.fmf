@@ -1,7 +1,7 @@
 # The scenarios follow https://github.com/koverstreet/ktest
 framework: beakerlib
 duration: 30m
-require: [fio, xfsprogs]
+require: [fio, xfsprogs, strace]
 
 check:
   - how: dmesg
