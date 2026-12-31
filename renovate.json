@@ -9,22 +9,17 @@
       "matchStrings": ["\\nVersion:\\s+(?<currentValue>\\S+)"],
       "depNameTemplate": "bcachefs-tools",
       "packageNameTemplate": "koverstreet/bcachefs-tools",
-      "datasourceTemplate": "custom.github-tags",
+      "datasourceTemplate": "github-tags",
       "extractVersionTemplate": "^v(?<version>.+)$"
     }
   ],
-  "customDatasources": {
-    "github-tags": {
-      "description": "GitHub's tag list, with the text for the body of the commit message",
-      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/tags?per_page=100",
-      "transformTemplates": [
-        "{\"releases\": [$.{\"version\": name, \"changelogContent\": \"Upstream tag: \" & name & \"\\nUpstream commit: \" & $substring(commit.sha, 0, 7)}]}"
-      ]
-    }
-  },
-  "fetchChangeLogs": "branch",
   "semanticCommits": "disabled",
   "commitMessageTopic": "",
   "commitMessageExtra": "to {{newVersion}} upstream release",
-  "commitBody": "{{{logJSON.versions.0.releaseNotes.body}}}"
+  "commitBody": "Upstream tag: v{{newVersion}}",
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "none",
+  "automerge": false,
+  "platformAutomerge": false,
+  "assignees": ["wehagy"]
 }
