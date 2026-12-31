@@ -15,5 +15,6 @@
   "semanticCommits": "disabled",
   "commitMessageAction": "update",
   "commitMessageTopic": "",
-  "commitMessageExtra": "to {{newVersion}}"
+  "commitMessageExtra": "to {{newVersion}}",
+  "commitBody": "Upstream tag: v{{newVersion}}\nUpstream commit: {{newDigestShort}}"
 }

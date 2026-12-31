@@ -1,9 +1,10 @@
 # bcachefs-tools
 
 Unofficial [bcachefs-tools](https://github.com/koverstreet/bcachefs-tools) `rpm` package, with the kernel module as DKMS (`dkms-bcachefs`).\
-Based on the [Fedora package](https://src.fedoraproject.org/rpms/bcachefs-tools) by Neal Gompa.
+Based on the [Fedora package](https://src.fedoraproject.org/rpms/bcachefs-tools) by [@Conan-Kudo](https://github.com/Conan-Kudo) (Neal Gompa) and contributors.
 
-Unlike upstream's own spec file, the kernel module is always built on your machine: a prebuilt one is never downloaded.
+The kernel module is always built on your machine, during the installation and after each kernel update, as usual with DKMS.\
+Upstream's own package is different: it first tries to download a prebuilt module.
 
 To report packaging bugs, please use the [downstream issue tracker](https://github.com/wehagy/rpm-bcachefs-tools/issues).\
 For anything else, please refer to the [upstream issue tracker](https://github.com/koverstreet/bcachefs-tools/issues).
@@ -22,11 +23,20 @@ Copr project: [wehagy/bcachefs](https://copr.fedorainfracloud.org/coprs/wehagy/b
 
 ## 📥 Installation Instructions
 
+> [!IMPORTANT]
+> With Secure Boot enabled, the kernel module only loads after you enroll the DKMS key.\
+> After installing, run the command below, reboot and confirm it on the screen that appears. Only needed once.
+>
+> ```shell
+> sudo mokutil --import /var/lib/dkms/mok.pub
+> ```
+
 ```shell
-sudo dnf copr enable --vendor-change=to-repo wehagy/bcachefs
+sudo dnf copr enable wehagy/bcachefs
 sudo dnf install bcachefs-tools dkms-bcachefs
 ```
 
 ---
 
-**⚠️  NOTE:** RHEL / CentOS Stream is not supported.
+> [!NOTE]
+> RHEL / CentOS Stream is not supported.
