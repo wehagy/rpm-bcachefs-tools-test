@@ -10,6 +10,11 @@ actions:
   fix-spec-file:
     - rpmautospec process-distgit bcachefs-tools.spec bcachefs-tools.spec
 
+# Comment in the pull request with the commands to install its builds
+notifications:
+  pull_request:
+    successful_build: true
+
 jobs:
   # Pull requests: temporary Copr project, users do not get these builds
   - job: copr_build

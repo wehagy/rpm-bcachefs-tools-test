@@ -1,35 +1,30 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [":gitSignOff"],
-  "enabledManagers": [
-    "custom.regex"
-  ],
+  "enabledManagers": ["custom.regex"],
   "customManagers": [
     {
       "customType": "regex",
-      "managerFilePatterns": [
-        "/^bcachefs-tools\\.spec$/"
-      ],
-      "matchStrings": [
-        "\\nVersion:\\s+(?<currentValue>\\S+)"
-      ],
+      "managerFilePatterns": ["/^bcachefs-tools\\.spec$/"],
+      "matchStrings": ["\\nVersion:\\s+(?<currentValue>\\S+)"],
       "depNameTemplate": "bcachefs-tools",
       "packageNameTemplate": "koverstreet/bcachefs-tools",
-      "datasourceTemplate": "custom.github-tags-with-commit",
+      "datasourceTemplate": "custom.github-tags",
       "extractVersionTemplate": "^v(?<version>.+)$"
     }
   ],
-  "semanticCommits": "disabled",
-  "commitMessageTopic": "",
-  "commitMessageExtra": "to {{newVersion}} upstream release",
-  "commitBody": "{{#each upgrades}}{{{logJSON.versions.0.releaseNotes.body}}}{{/each}}",
   "customDatasources": {
-    "github-tags-with-commit": {
+    "github-tags": {
+      "description": "GitHub's tag list, with the text for the body of the commit message",
       "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/tags?per_page=100",
       "transformTemplates": [
         "{\"releases\": [$.{\"version\": name, \"changelogContent\": \"Upstream tag: \" & name & \"\\nUpstream commit: \" & $substring(commit.sha, 0, 7)}]}"
       ]
     }
   },
-  "fetchChangeLogs": "branch"
+  "fetchChangeLogs": "branch",
+  "semanticCommits": "disabled",
+  "commitMessageTopic": "",
+  "commitMessageExtra": "to {{newVersion}} upstream release",
+  "commitBody": "{{{logJSON.versions.0.releaseNotes.body}}}"
 }
