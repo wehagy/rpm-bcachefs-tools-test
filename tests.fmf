@@ -65,13 +65,13 @@ discover:
 
         # The snapshot keeps the data while the original changes under load
         bcachefs subvolume create mnt/data
-        cp -r /usr/share/doc mnt/data/
+        cp -r /usr/lib/modules/"$(uname -r)" mnt/data/modules
         fio --name=load --filename=mnt/data/fio --size=1G --rw=randwrite --bsrange=4k-64k \
             --ioengine=libaio --iodepth=64 --direct=1 --buffer_compress_percentage=30 \
             --verify=crc32c --verify_fatal=1
         (cd mnt/data && find . -type f -exec sha256sum {} + > ../../sums)
         bcachefs subvolume snapshot mnt/data mnt/snapshot
-        rm -r mnt/data/doc
+        rm -r mnt/data/modules
         fio --name=load --filename=mnt/data/fio --size=1G --rw=randwrite --bsrange=4k-64k \
             --ioengine=libaio --iodepth=64 --direct=1 --randseed=2 \
             --verify=crc32c --verify_fatal=1
@@ -84,6 +84,7 @@ discover:
         umount mnt
         fsck.bcachefs -n "$disk"
         losetup -d "$disk"
+        wc -l sums
 
     - name: power-loss
       duration: 30m
@@ -97,7 +98,7 @@ discover:
         disk=$(losetup -f --show disk)
         mkfs.bcachefs "$disk"
         mount -t bcachefs "$disk" mnt
-        cp -r /usr/share/doc mnt/
+        cp -r /usr/lib/modules/"$(uname -r)" mnt/
         (cd mnt && find . -type f -exec sha256sum {} + > ../sums)
         sync -f mnt
 
@@ -106,7 +107,7 @@ discover:
             --ioengine=libaio --iodepth=64 --direct=1 --time_based --runtime=60 &
         sleep 10
         xfs_io -x -c shutdown mnt
-        ! wait $!
+        wait $! || true
         umount mnt
 
         mount -t bcachefs "$disk" mnt
@@ -114,6 +115,7 @@ discover:
         umount mnt
         fsck.bcachefs -n "$disk"
         losetup -d "$disk"
+        wc -l sums
 
     - name: corruption
       duration: 30m
@@ -143,6 +145,7 @@ discover:
         umount mnt
         fsck.bcachefs -n "$disk1" "$disk2"
         losetup -d "$disk1" "$disk2"
+        wc -l sums
 
     - name: lost-disk
       duration: 30m
@@ -167,7 +170,7 @@ discover:
         mount -t bcachefs -o degraded "$disk1" mnt
         (cd mnt && sha256sum --quiet -c ../sums)
         bcachefs device add mnt "$disk3"
-        bcachefs device remove --force 1 mnt
+        bcachefs device remove 1 mnt
         bcachefs reconcile wait -t replicas mnt
         umount mnt
 
@@ -177,6 +180,7 @@ discover:
         umount mnt
         fsck.bcachefs -n "$disk1" "$disk3"
         losetup -d "$disk1" "$disk3"
+        wc -l sums
 execute:
   how: tmt
 prepare:
