@@ -1,0 +1,9 @@
+summary: Build, load and use the kernel module
+discover:
+  how: fmf
+execute:
+  how: tmt
+prepare:
+  - how: install
+    copr: packit/wehagy-rpm-bcachefs-tools-test-3
+    package: [bcachefs-tools, dkms-bcachefs]
