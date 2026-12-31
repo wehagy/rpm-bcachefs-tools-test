@@ -17,9 +17,9 @@
   "commitMessageTopic": "",
   "commitMessageExtra": "to {{newVersion}} upstream release",
   "commitBody": "Upstream tag: v{{newVersion}}",
-  "minimumReleaseAge": "7 days",
+  "minimumReleaseAge": "30 days",
   "internalChecksFilter": "none",
-  "automerge": false,
+  "automerge": true,
   "platformAutomerge": false,
   "assignees": ["wehagy"]
 }
