@@ -14,6 +14,8 @@ rlJournalStart
         rlRun "modprobe bcachefs" || rlDie "The module did not load" /var/lib/dkms/bcachefs/*/build/make.log
         rlAssertEquals "Version of the module" "$(modinfo -F version bcachefs)" "$version"
         run "bcachefs version | grep -F $version"
+        rlRun "rpm -q perl clang-devel llvm-devel clang llvm-static clang-libs python3 dkms rust kernel-devel" 0-20
+        rlRun "grep -E 'fetch-module|prebuilt|BINDGEN|LD ' /var/lib/dkms/bcachefs/*/*/*/log/make.log | tail -n 15" 0-1
     rlPhaseEnd
 
     rlPhaseStartTest "Write to two devices, two copies of the data"
