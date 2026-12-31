@@ -30,6 +30,7 @@ rlJournalStart
     rlPhaseStartTest "Read it back"
         run "fsck.bcachefs -n $disk1 $disk2"
         run "mount -t bcachefs $disk1:$disk2 mnt"
+        run "echo damage >> mnt/$(uname -r)/modules.dep" 0 "Fails on purpose"
         run "check_sums mnt"
         run "umount mnt"
     rlPhaseEnd

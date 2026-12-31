@@ -10,10 +10,17 @@ actions:
   fix-spec-file:
     - rpmautospec process-distgit bcachefs-tools.spec bcachefs-tools.spec
 
-# Comment in the pull request with the commands to install its builds
+# Comments in the pull request: how to install its builds, and where to look
+# when a job fails
 notifications:
   pull_request:
     successful_build: true
+  failure_comment:
+    message: |
+      One of the tests failed for {commit_sha}:
+      - Check logs {logs_url}.
+      - Packit dashboard {packit_dashboard_url}.
+      - Copr dashboard {external_dashboard_url}.
 
 jobs:
   - job: tests
