@@ -25,18 +25,23 @@ Copr project: [wehagy/bcachefs](https://copr.fedorainfracloud.org/coprs/wehagy/b
 
 > [!IMPORTANT]
 > With Secure Boot enabled, the kernel module only loads after you enroll the DKMS key.\
-> After installing, run the command below, reboot and confirm it on the screen that appears. Only needed once.
+> After installing, run the command below and choose a password. Reboot, select "Enroll MOK" on the screen that appears and type the password. Only needed once.
 >
 > ```shell
 > sudo mokutil --import /var/lib/dkms/mok.pub
 > ```
+
+Update the system and reboot first.
 
 ```shell
 sudo dnf copr enable wehagy/bcachefs
 sudo dnf install bcachefs-tools dkms-bcachefs
 ```
 
+`dnf` does not fail when the module does not build. After each update, before rebooting, check that `dkms status` shows `installed` for the kernel you will boot.
+
 ---
 
 > [!NOTE]
+> The kernel module is tested on `x86_64` and `aarch64`. On `ppc64le` and `s390x` the packages are built, but the module is not tested.\
 > RHEL / CentOS Stream is not supported.

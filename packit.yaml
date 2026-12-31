@@ -25,12 +25,17 @@ jobs:
   # Pull requests: temporary Copr project, users do not get these builds
   - job: copr_build
     trigger: pull_request
-    targets:
+    targets: &targets
       - fedora-all
+      - fedora-all-aarch64
+      - fedora-all-ppc64le
+      - fedora-all-s390x
 
   # The same builds, installed in a virtual machine: plans.fmf and tests/
+  # Testing Farm has no public ppc64le and s390x machines
   - job: tests
     trigger: pull_request
     targets:
       - fedora-all
+      - fedora-all-aarch64
 

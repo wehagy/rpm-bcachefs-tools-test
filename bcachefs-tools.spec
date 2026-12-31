@@ -2,8 +2,8 @@
 # so disable for now until more testing can be done.
 %global _lto_cflags %{nil}
 
-# What DKMS registers the module as. Each package build needs its own: on an
-# upgrade, the old package's %%preun runs after the new one's %%post.
+# What DKMS registers the module as, and the name of its source directory: with
+# the release, each package build has a directory of its own, without old files.
 %define kmodver %{version}-%{release}
 
 %define make_opts VERSION="%{version}" DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
@@ -27,11 +27,17 @@ Source2:        https://git.kernel.org/pub/scm/docs/kernel/pgpkeys.git/plain/key
 # Always build the kernel module locally, never download a prebuilt one
 Patch0:         bcachefs-tools-no-prebuilt-dkms.patch
 
+BuildRequires:  cargo
+BuildRequires:  cargo-rpm-macros
+BuildRequires:  clang
+BuildRequires:  clang-libs
 BuildRequires:  dkms-rpm-macros
-BuildRequires:  findutils
 BuildRequires:  gcc
-BuildRequires:  openpgpverify
 BuildRequires:  make
+BuildRequires:  openpgpverify
+BuildRequires:  rust
+BuildRequires:  systemd-rpm-macros
+
 BuildRequires:  pkgconfig(blkid)
 BuildRequires:  pkgconfig(dracut)
 BuildRequires:  pkgconfig(liblz4)
@@ -40,13 +46,6 @@ BuildRequires:  pkgconfig(libzstd)
 BuildRequires:  pkgconfig(systemd)
 BuildRequires:  pkgconfig(udev)
 BuildRequires:  pkgconfig(zlib)
-BuildRequires:  systemd-rpm-macros
-
-BuildRequires:  cargo-rpm-macros >= 25
-BuildRequires:  cargo
-BuildRequires:  rust
-BuildRequires:  clang-devel
-BuildRequires:  llvm-devel
 
 Requires:       (dkms-bcachefs = %{version}-%{release} if kernel-core%{?_isa})
 
@@ -80,23 +79,21 @@ check, modify and correct any inconsistencies in the bcachefs filesystem.
 
 %package -n dkms-bcachefs
 Summary:        Bcachefs kernel module managed by DKMS
-Requires:       cargo
-Requires:       clang-devel
-Requires:       diffutils
-Requires:       dkms >= 3.2.1
-Requires(post): dkms
-Requires(preun): dkms
-Requires:       kernel-devel >= 6.16
-Requires:       gcc
-Requires:       make
-Requires:       perl
-Requires:       python3
-Requires:       rust >= 1.89
-Requires:       rust-src
+BuildArch:      noarch
 
 Requires:       %{name} = %{version}-%{release}
-
-BuildArch:      noarch
+Requires:       cargo
+Requires:       clang-libs
+Requires:       diffutils
+# Older ones do not rebuild the module for every kernel after an update
+Requires:       dkms >= 3.5.0
+Requires(post): dkms
+Requires(preun): dkms
+Requires:       gcc
+Requires:       kernel-devel
+Requires:       make
+Requires:       rust
+Requires:       rust-src
 
 %description -n dkms-bcachefs
 This package is an implementation of bcachefs built using DKMS to offer the kernel
