@@ -28,7 +28,7 @@ Source2:        https://git.kernel.org/pub/scm/docs/kernel/pgpkeys.git/plain/key
 Patch0:         bcachefs-tools-no-prebuilt-dkms.patch
 
 # Rust parts FTBFS on 32-bit arches
-ExcludeArch:    %{ix86} %{arm32}
+ExcludeArch:    %{ix86} %{arm32} s390x
 
 BuildRequires:  cargo
 BuildRequires:  cargo-rpm-macros

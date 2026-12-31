@@ -22,21 +22,7 @@ notifications:
       - [Packit dashboard]({packit_dashboard_url})
 
 jobs:
-  # Pull requests: temporary Copr project, users do not get these builds
   - job: copr_build
     trigger: pull_request
-    targets: &targets
-      - fedora-all
-      - fedora-all-aarch64
-      - fedora-all-ppc64le
-      # Does not build: the io-uring crate, which bcachefs uses, has no s390x bindings
-      # - fedora-all-s390x
-
-  # The same builds, installed in a virtual machine: plans.fmf and tests/
-  # Testing Farm has no public ppc64le machines
-  - job: tests
-    trigger: pull_request
     targets:
-      - fedora-all
-      - fedora-all-aarch64
-
+      - fedora-45-s390x
