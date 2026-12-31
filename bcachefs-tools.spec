@@ -44,7 +44,7 @@ BuildRequires:  systemd-rpm-macros
 BuildRequires:  cargo-rpm-macros
 BuildRequires:  cargo
 BuildRequires:  rust
-BuildRequires:  clang-libs
+BuildRequires:  clang
 
 Requires:       (dkms-bcachefs = %{version}-%{release} if kernel-core%{?_isa})
 
