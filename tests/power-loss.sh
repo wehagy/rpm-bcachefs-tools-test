@@ -4,7 +4,7 @@
 rlJournalStart
     rlPhaseStartTest "Save the data"
         run "new_directory"
-        disk=$(new_disk disk 8G)
+        disk=$(new_disk disk 8G) || rlDie "No loop device"
         run "mkfs.bcachefs $disk"
         run "mount -t bcachefs $disk mnt"
         run "cp -r /usr/lib/modules/$(uname -r) mnt/"
@@ -14,7 +14,7 @@ rlJournalStart
 
     rlPhaseStartTest "Stop in the middle of the writes, without saving the journal"
         fio --name=load --filename=mnt/fio --size=2G --rw=randwrite --bs=4k \
-            --ioengine=libaio --iodepth=64 --direct=1 --time_based --runtime=60 > fio.log 2>&1 &
+            --ioengine=libaio --iodepth=64 --direct=1 --time_based --runtime=60 &
         fio=$!
         sleep 10
         run "kill -0 $fio" 0 "Still writing"

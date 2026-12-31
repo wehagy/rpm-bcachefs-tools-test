@@ -10,7 +10,7 @@ load() {
 rlJournalStart
     rlPhaseStartTest "Write under load, with encryption and compression"
         run "new_directory"
-        disk=$(new_disk disk 8G)
+        disk=$(new_disk disk 8G) || rlDie "No loop device"
         run "mkfs.bcachefs --encrypted --no_passphrase --compression=zstd $disk"
         run "mount -t bcachefs $disk mnt"
         run "bcachefs subvolume create mnt/data"
@@ -24,7 +24,8 @@ rlJournalStart
         run "rm -r mnt/data/modules"
         run "load --randseed=2"
         run "umount mnt"
-        run "mount -t bcachefs -o fsck $disk mnt"
+        run "fsck.bcachefs -n $disk"
+        run "mount -t bcachefs $disk mnt"
         run "check_sums mnt/snapshot"
     rlPhaseEnd
 

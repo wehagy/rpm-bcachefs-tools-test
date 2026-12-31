@@ -24,11 +24,12 @@ new_disk() {
 }
 
 save_sums() {
-    (cd "$1" && find . -type f -exec sha256sum {} +) > sums
-    echo "$(wc -l < sums) files"
-    [ -s sums ]
+    (cd "$1" && find . -type f -exec sha256sum {} +) > sums && [ -s sums ] &&
+        echo "$(wc -l < sums) files"
 }
 
+# Read from the disks, not from memory
 check_sums() {
+    sync && echo 3 > /proc/sys/vm/drop_caches || return 1
     (cd "$1" && sha256sum --quiet -c -) < sums
 }

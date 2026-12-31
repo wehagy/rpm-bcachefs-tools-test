@@ -4,8 +4,8 @@
 rlJournalStart
     rlPhaseStartTest "Write to two devices, two copies of the data"
         run "new_directory"
-        disk1=$(new_disk disk1 4G)
-        disk2=$(new_disk disk2 4G)
+        disk1=$(new_disk disk1 4G) || rlDie "No loop device"
+        disk2=$(new_disk disk2 4G) || rlDie "No loop device"
         run "mkfs.bcachefs --replicas=2 $disk1 $disk2"
         run "mount -t bcachefs $disk1:$disk2 mnt"
         run "cp -r /usr/lib/modules/$(uname -r) mnt/"
