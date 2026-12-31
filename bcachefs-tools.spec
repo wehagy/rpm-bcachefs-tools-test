@@ -13,20 +13,12 @@ Version:        1.39.3
 Release:        %autorelease
 Summary:        Userspace tools for bcachefs
 
-# --- rust ---
-# Apache-2.0
-# Apache-2.0 OR MIT
-# Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
-# MIT
-# MIT OR Apache-2.0
-# MPL-2.0
-# Unlicense OR MIT
-# --- misc ---
-# GPL-2.0-only
-# GPL-2.0-or-later
-# LGPL-2.1-only
-# BSD-3-Clause
-License:        GPL-2.0-only AND GPL-2.0-or-later AND LGPL-2.1-only AND BSD-3-Clause AND (Apache-2.0 AND (Apache-2.0 OR MIT) AND (Apache-2.0 with LLVM-exception OR Apache-2.0 OR MIT) AND MIT AND MPL-2.0 AND (Unlicense OR MIT))
+# bcachefs is GPL-2.0-only, its udev rule GPL-2.0-or-later and its SipHash
+# BSD-3-Clause. The others come from the Rust crates: compare them with the
+# output of %%cargo_license_summary in the build log, which also lists crates
+# for other systems (BSL-1.0 is only for Windows). Unicode-DFS-2016 is for the
+# tables in regex-syntax, which its Cargo.toml does not declare.
+License:        GPL-2.0-only AND GPL-2.0-or-later AND 0BSD AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MIT AND Unicode-3.0 AND Unicode-DFS-2016 AND (0BSD OR MIT OR Apache-2.0) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (BSD-2-Clause OR Apache-2.0 OR MIT) AND (BSD-3-Clause OR MIT OR Apache-2.0) AND (MIT OR Zlib OR Apache-2.0) AND (Unlicense OR MIT)
 URL:            https://bcachefs.org/
 Source0:        https://evilpiepirate.org/%{name}/%{name}-vendored-%{version}.tar.zst
 Source1:        https://evilpiepirate.org/%{name}/%{name}-vendored-%{version}.tar.sign
