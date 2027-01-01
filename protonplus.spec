@@ -1,65 +1,66 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-# SPDX-FileCopyrightText: 2023-2025 Wesley Gimenes <wehagy@proton.me>
-# SPDX-Comment: See LICENSE for the full license text
-
-##### Variable macros
-%global tag                 v0.5.21
-# BuildRequires dependencies
-%global meson_version       1.0.0
-%global libadwaita_version  1.6
-
-##### Constant macros
-%global app_id              com.vysp3r.ProtonPlus
-%global forgeurl            https://github.com/vysp3r/ProtonPlus
-# forgemeta macro need to be after forgeurl and tag macros
-%forgemeta
-# unset weird prefix set by forgemeta (.gitvX.X.X)
-%undefine distprefix
-
+%global app_id com.vysp3r.ProtonPlus
 
 Name:           protonplus
-Version:        %{fileref}
+Version:        0.6.10
 Release:        %autorelease
-Summary:        A modern compatibility tools manager
-ExclusiveArch:  x86_64
+Summary:        Manage compatibility tools for Linux game launchers
+# The only ones upstream builds and tests
+ExclusiveArch:  x86_64 aarch64
 
-License:        GPL-3.0-or-later
+# ProtonPlus is GPL-3.0-or-later. Built into the program: the Font Awesome
+# icons (CC-BY-4.0). Installed: the AppStream metadata (FSFAP).
+License:        GPL-3.0-or-later AND CC-BY-4.0 AND FSFAP
 URL:            https://protonplus.vysp3r.com
-Source0:        %{forgesource}
-# license of the spec file
-Source1:        LICENSE
-Source2:        %{name}.rpmlintrc
+Source0:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/ProtonPlus-%{version}-source.tar.gz
 
-##### Build dependencies
+BuildRequires:  gcc
 BuildRequires:  gettext
-BuildRequires:  meson >= %{meson_version}
+BuildRequires:  meson
 BuildRequires:  vala
 
+BuildRequires:  pkgconfig(cairo)
 BuildRequires:  pkgconfig(gee-0.8)
+BuildRequires:  pkgconfig(gio-unix-2.0)
 BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  pkgconfig(gtk4)
 BuildRequires:  pkgconfig(json-glib-1.0)
-BuildRequires:  pkgconfig(libadwaita-1) >= %{libadwaita_version}
+BuildRequires:  pkgconfig(libadwaita-1)
 BuildRequires:  pkgconfig(libarchive)
 BuildRequires:  pkgconfig(libsoup-3.0)
+BuildRequires:  pkgconfig(sdl3)
+BuildRequires:  pkgconfig(sqlite3)
+BuildRequires:  pkgconfig(yaml-0.1)
 
-##### Check dependencies
-# desktop-file-validate command
+# Tests
+BuildRequires:  appstream
+BuildRequires:  dbus-daemon
+BuildRequires:  dejavu-sans-fonts
 BuildRequires:  desktop-file-utils
-# appstream-util command
-BuildRequires:  libappstream-glib
+BuildRequires:  git-core
+BuildRequires:  glibc-langpack-en
+BuildRequires:  make
+BuildRequires:  xorg-x11-server-Xvfb
+BuildRequires:  xorg-x11-xauth
+BuildRequires:  /usr/bin/xmllint
 
-##### Runtime dependencies
-# fix: Directories without known owners: /usr/share/icons/hicolor/*
+Requires:       ca-certificates
+# Saves the settings
+Requires:       dconf
+# HTTPS for libsoup
+Requires:       glib-networking
 Requires:       hicolor-icon-theme
 
+# The testing package, until 0.6 became the stable version
+Provides:       protonplus-next = %{version}-%{release}
+Obsoletes:      protonplus-next < %{version}-%{release}
 
 %description
-ProtonPlus allows you to easily manage and update various compatibility tools
-like Proton, Wine, DXVK, and VKD3D across different launchers.
+ProtonPlus installs, updates and removes compatibility tools such as Proton,
+Wine, DXVK and VKD3D for Steam and other Linux game launchers. It also selects
+the tool and the launch options of each game.
 
 %prep
-%forgeautosetup
+%autosetup -n ProtonPlus-%{version}
 
 %build
 %meson
@@ -70,12 +71,14 @@ like Proton, Wine, DXVK, and VKD3D across different launchers.
 %find_lang %{app_id}
 
 %check
-%meson_test
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+# Upstream tests; the interface ones need a session bus
+dbus-run-session -- %meson_test
 
 %files -f %{app_id}.lang
 %license LICENSE.md
-%doc README.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md
-%{_bindir}/%{name}
+%doc README.md
+%{_bindir}/protonplus
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/glib-2.0/schemas/%{app_id}.gschema.xml
 %{_datadir}/icons/hicolor/*/apps/%{app_id}.png
