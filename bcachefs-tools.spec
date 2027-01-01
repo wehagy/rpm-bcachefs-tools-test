@@ -1,9 +1,7 @@
-# While there are no observable issues with LTO, Kent thinks it's bad,
-# so disable for now until more testing can be done.
+# Upstream disables LTO until it gets more testing
 %global _lto_cflags %{nil}
 
-# What DKMS registers the module as, and the name of its source directory: with
-# the release, each package build has a directory of its own, without old files.
+# DKMS version; with the release, each build gets its own source directory
 %define kmodver %{version}-%{release}
 
 %define make_opts VERSION="%{version}" DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
@@ -20,9 +18,10 @@ ExcludeArch:    s390x
 # bcachefs is GPL-2.0-only, its udev rule GPL-2.0-or-later and its SipHash
 # BSD-3-Clause. The others come from the Rust crates: compare them with the
 # output of %%cargo_license_summary in the build log, which also lists crates
-# for other systems (BSL-1.0 is only for Windows). Unicode-DFS-2016 is for the
-# tables in regex-syntax, which its Cargo.toml does not declare.
-License:        GPL-2.0-only AND GPL-2.0-or-later AND 0BSD AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND ISC AND MIT AND Unicode-3.0 AND Unicode-DFS-2016 AND (0BSD OR MIT OR Apache-2.0) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (BSD-2-Clause OR Apache-2.0 OR MIT) AND (BSD-3-Clause OR MIT OR Apache-2.0) AND (MIT OR Zlib OR Apache-2.0) AND (Unlicense OR MIT)
+# for other systems (BSL-1.0 is only for Windows). Their Cargo.toml does not
+# declare CC0-1.0 (vdso.rs in rustix), SunPro (libm.rs in minimal-lexical),
+# Unicode-DFS-2016 (tables in regex-syntax) and Zlib (combine.rs in crc32c).
+License:        GPL-2.0-only AND GPL-2.0-or-later AND 0BSD AND Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND CC0-1.0 AND ISC AND MIT AND SunPro AND Unicode-3.0 AND Unicode-DFS-2016 AND Zlib AND (0BSD OR MIT OR Apache-2.0) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT) AND (BSD-2-Clause OR Apache-2.0 OR MIT) AND (BSD-3-Clause OR MIT OR Apache-2.0) AND (MIT OR Zlib OR Apache-2.0) AND (Unlicense OR MIT)
 URL:            https://bcachefs.org/
 Source0:        https://evilpiepirate.org/%{name}/%{name}-vendored-%{version}.tar.zst
 Source1:        https://evilpiepirate.org/%{name}/%{name}-vendored-%{version}.tar.sign
@@ -33,7 +32,7 @@ Patch0:         bcachefs-tools-no-prebuilt-dkms.patch
 
 BuildRequires:  cargo
 BuildRequires:  cargo-rpm-macros
-# bindgen runs clang and loads libclang; the -devel packages are not needed
+# bindgen runs clang and dlopens libclang; the -devel packages are not needed
 BuildRequires:  clang
 BuildRequires:  clang-libs
 BuildRequires:  dkms-rpm-macros
@@ -54,6 +53,10 @@ BuildRequires:  pkgconfig(zlib)
 
 Requires:       (dkms-bcachefs = %{version}-%{release} if kernel-core%{?_isa})
 
+# Fedora ships the FUSE commands separately, and may still update them
+Provides:       fuse-bcachefs = %{version}-%{release}
+Obsoletes:      fuse-bcachefs < %{version}-%{release}
+
 %description
 bcachefs is a copy-on-write filesystem for Linux, with checksums, compression,
 encryption, snapshots and support for multiple devices.
@@ -66,6 +69,7 @@ BuildArch:      noarch
 
 Requires:       %{name} = %{version}-%{release}
 Requires:       cargo
+# The bundled bindgen dlopens libclang
 Requires:       clang-libs
 Requires:       diffutils
 # Older ones do not rebuild the module for every kernel after an update
@@ -73,7 +77,6 @@ Requires:       dkms >= 3.5.0
 Requires(post): dkms
 Requires(preun): dkms
 Requires:       gcc
-Requires:       kernel-devel
 Requires:       make
 Requires:       rust
 Requires:       rust-src
@@ -91,18 +94,19 @@ rm fs/scripts/fetch-module.sh
 
 %build
 # No %%cargo_prep: it would delete upstream's .cargo/config.toml, which the build needs
-export CARGO_NET_OFFLINE=true
 %make_build %{make_opts}
 %{cargo_license_summary}
 %{cargo_license} > LICENSE.rust-deps
 %cargo_vendor_manifest
 
 %install
-export CARGO_NET_OFFLINE=true
 %make_install %{make_opts}
 
-# Purge debian stuff
+# Fedora uses dracut, not initramfs-tools
 rm -rfv %{buildroot}/%{_datadir}/initramfs-tools
+
+%check
+%make_build %{make_opts} check
 
 %post -n dkms-bcachefs
 %dkms_post -m bcachefs -v %{kmodver}
@@ -112,27 +116,27 @@ rm -rfv %{buildroot}/%{_datadir}/initramfs-tools
 
 %files
 %license COPYING
+%license COPYING.rust-dependencies
 %license LICENSE.rust-deps
 %license cargo-vendor.txt
-%license COPYING.rust-dependencies
 %doc doc/bcachefs-principles-of-operation.tex
 %doc doc/bcachefs.5.rst.tmpl
 %{_sbindir}/bcachefs
-%{_sbindir}/mount.bcachefs
 %{_sbindir}/fsck.bcachefs
-%{_sbindir}/mkfs.bcachefs
-%{_mandir}/man8/bcachefs.8*
-%{_udevrulesdir}/64-bcachefs.rules
-%{_unitdir}/bcachefs-wait-devices@.service
-%{_systemdgeneratordir}/bcachefs-mount-generator
-%{_prefix}/lib/dracut/modules.d/90bcachefs/
-%{bash_completions_dir}/bcachefs
-%{_sbindir}/mount.fuse.bcachefs
-%{_sbindir}/mount.fuseblk.bcachefs
 %{_sbindir}/fsck.fuse.bcachefs
 %{_sbindir}/fsck.fuseblk.bcachefs
+%{_sbindir}/mkfs.bcachefs
 %{_sbindir}/mkfs.fuse.bcachefs
 %{_sbindir}/mkfs.fuseblk.bcachefs
+%{_sbindir}/mount.bcachefs
+%{_sbindir}/mount.fuse.bcachefs
+%{_sbindir}/mount.fuseblk.bcachefs
+%{_prefix}/lib/dracut/modules.d/90bcachefs/
+%{_systemdgeneratordir}/bcachefs-mount-generator
+%{_unitdir}/bcachefs-wait-devices@.service
+%{_udevrulesdir}/64-bcachefs.rules
+%{bash_completions_dir}/bcachefs
+%{_mandir}/man8/bcachefs.8*
 
 %files -n dkms-bcachefs
 %license COPYING
