@@ -12,6 +12,7 @@ ExclusiveArch:  x86_64 aarch64
 License:        GPL-3.0-or-later AND CC-BY-4.0 AND FSFAP
 URL:            https://protonplus.vysp3r.com
 Source0:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/ProtonPlus-%{version}-source.tar.gz
+Source1:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/SHA256SUMS
 
 BuildRequires:  gcc
 BuildRequires:  gettext
@@ -60,6 +61,8 @@ Wine, DXVK and VKD3D for Steam and other Linux game launchers. It also selects
 the tool and the launch options of each game.
 
 %prep
+# The list has every file of the release: check only the one present
+(cd %{_sourcedir} && sha256sum --check --strict --ignore-missing SHA256SUMS)
 %autosetup -n ProtonPlus-%{version}
 
 %build
