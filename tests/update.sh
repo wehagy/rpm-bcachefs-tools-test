@@ -1,5 +1,5 @@
 #!/bin/bash
-# From the packages in Copr to the one under test
+# Upgrade path: from the published packages to the one under test
 . /usr/share/beakerlib/beakerlib.sh || exit 1
 
 rlJournalStart
@@ -12,7 +12,7 @@ rlJournalStart
 
     rlPhaseStartTest "Find the published packages"
         rlRun "dnf -y copr enable wehagy/protonplus"
-        # Copr keeps only the last version of each, and not for every architecture
+        # Copr prunes old builds, and not every arch has both packages
         old_packages=$(dnf -q repoquery --repo='copr:*:wehagy:protonplus' --latest-limit=1 \
             --arch="$(uname -m)" --qf '%{name}-%{version}-%{release}\n' protonplus protonplus-next)
         rlRun "[ -n '$old_packages' ]" 0 "Found: ${old_packages//$'\n'/ }" || rlDie "Nothing to update from"

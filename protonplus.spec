@@ -4,7 +4,7 @@ Name:           protonplus
 Version:        0.6.9
 Release:        %autorelease
 Summary:        Manage compatibility tools for Linux game launchers
-# The only ones upstream builds and tests
+# Only arches upstream builds and tests
 ExclusiveArch:  x86_64 aarch64
 
 # ProtonPlus, and the Lutris and WineZGUI logos: GPL-3.0-or-later
@@ -50,9 +50,9 @@ BuildRequires:  xorg-x11-server-Xvfb
 BuildRequires:  xorg-x11-xauth
 BuildRequires:  /usr/bin/xmllint
 
-# gtk4 only recommends it; without it the settings go to another file
+# Weak dep of gtk4; without it GSettings falls back to the keyfile backend
 Requires:       dconf%{?_isa}
-# lspci finds the graphics card, for its launch options
+# lspci, for GPU detection
 Recommends:     pciutils
 
 # The testing package, until 0.6 became the stable version
@@ -60,13 +60,13 @@ Provides:       protonplus-next = %{version}-%{release}
 Obsoletes:      protonplus-next < %{version}-%{release}
 
 %description
-ProtonPlus installs, updates and removes compatibility tools such as Proton,
-Wine, DXVK and VKD3D for Steam and other Linux game launchers. It also selects
-the tool and the launch options of each game.
+ProtonPlus discovers, installs, updates, and removes compatibility tools for
+Steam and other Linux game launchers. It also manages Steam compatibility
+tool selections and game launch options.
 
 %prep
-# The list has every file of the release: check only the source
-(cd "$(dirname %{SOURCE0})" && grep 'ProtonPlus-%{version}-source.tar.gz$' %{SOURCE1} | sha256sum --check --strict)
+# The tarball must be in upstream's SHA256SUMS
+sha256sum %{SOURCE0} | cut -d' ' -f1 | grep -f - %{SOURCE1}
 %autosetup -n ProtonPlus-%{version}
 
 %build
@@ -79,8 +79,8 @@ the tool and the launch options of each game.
 
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
-# One at a time: upstream's display tests can take each other's X server.
-# More time: one of them needs 22 of the default 30 seconds.
+# Serial: upstream's xvfb-run -a is racy.
+# Timeout: the slowest GUI test takes 22 of the default 30 s.
 %meson_test --num-processes 1 --timeout-multiplier 3
 
 %files -f %{app_id}.lang
