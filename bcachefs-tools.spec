@@ -54,6 +54,10 @@ BuildRequires:  pkgconfig(zlib)
 
 Requires:       (dkms-bcachefs = %{version}-%{release} if kernel-core%{?_isa})
 
+# Fedora ships the FUSE commands separately, and may still update them
+Provides:       fuse-bcachefs = %{version}-%{release}
+Obsoletes:      fuse-bcachefs < %{version}-%{release}
+
 %description
 bcachefs is a copy-on-write filesystem for Linux, with checksums, compression,
 encryption, snapshots and support for multiple devices.
