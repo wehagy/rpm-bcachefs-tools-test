@@ -1,0 +1,43 @@
+# https://packit.dev/docs/configuration/
+
+downstream_package_name: protonplus
+
+# This repository has only the packaging. With its own fix-spec-file, Packit
+# changes neither Version, Release nor Source, and downloads what the spec lists.
+srpm_build_deps:
+  - rpmautospec
+actions:
+  fix-spec-file:
+    - rpmautospec process-distgit protonplus.spec protonplus.spec
+
+# Comments in the pull request: how to install its builds, and where to look
+# when a job fails
+notifications:
+  pull_request:
+    successful_build: true
+  failure_comment:
+    message: |
+      A build or test failed for {commit_sha}:
+      - [Logs]({logs_url})
+      - [Packit dashboard]({packit_dashboard_url})
+
+jobs:
+  # Pull requests: temporary Copr project, users do not get these builds
+  - job: copr_build
+    trigger: pull_request
+    targets: &targets
+      - fedora-all
+      - fedora-all-aarch64
+
+  # The same builds, installed in a virtual machine: plans.fmf and tests/
+  - job: tests
+    trigger: pull_request
+    targets: *targets
+
+  # main: what users install
+  - job: copr_build
+    trigger: commit
+    branch: main$
+    owner: wehagy
+    project: test
+    targets: *targets

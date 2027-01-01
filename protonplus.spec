@@ -1,65 +1,73 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
-# SPDX-FileCopyrightText: 2023-2025 Wesley Gimenes <wehagy@proton.me>
-# SPDX-Comment: See LICENSE for the full license text
-
-##### Variable macros
-%global tag                 v0.5.21
-# BuildRequires dependencies
-%global meson_version       1.0.0
-%global libadwaita_version  1.6
-
-##### Constant macros
-%global app_id              com.vysp3r.ProtonPlus
-%global forgeurl            https://github.com/vysp3r/ProtonPlus
-# forgemeta macro need to be after forgeurl and tag macros
-%forgemeta
-# unset weird prefix set by forgemeta (.gitvX.X.X)
-%undefine distprefix
-
+%global app_id com.vysp3r.ProtonPlus
 
 Name:           protonplus
-Version:        %{fileref}
+Version:        0.6.10
 Release:        %autorelease
-Summary:        A modern compatibility tools manager
-ExclusiveArch:  x86_64
+Summary:        Manage compatibility tools for Linux game launchers
+# Only arches upstream builds and tests
+ExclusiveArch:  x86_64 aarch64
 
-License:        GPL-3.0-or-later
+# ProtonPlus, and the Lutris and WineZGUI logos: GPL-3.0-or-later
+# Bottles and Heroic logos: GPL-3.0-only
+# fork.svg (IconPark), images/rocket.svg (Noto Emoji): Apache-2.0
+# Font Awesome icons, Faugus logo: CC-BY-4.0
+# Application icon: CC-BY-SA-4.0
+# AppStream metadata: FSFAP
+# play-fill.svg (Bootstrap Icons), Proton-Autogen logo: MIT
+License:        GPL-3.0-or-later AND GPL-3.0-only AND Apache-2.0 AND CC-BY-4.0 AND CC-BY-SA-4.0 AND FSFAP AND MIT
 URL:            https://protonplus.vysp3r.com
-Source0:        %{forgesource}
-# license of the spec file
-Source1:        LICENSE
-Source2:        %{name}.rpmlintrc
+Source0:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/ProtonPlus-%{version}-source.tar.gz
+Source1:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/SHA256SUMS
 
-##### Build dependencies
+BuildRequires:  gcc
 BuildRequires:  gettext
-BuildRequires:  meson >= %{meson_version}
+BuildRequires:  meson
 BuildRequires:  vala
 
+BuildRequires:  pkgconfig(cairo)
 BuildRequires:  pkgconfig(gee-0.8)
+BuildRequires:  pkgconfig(gio-2.0)
+BuildRequires:  pkgconfig(gio-unix-2.0)
 BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  pkgconfig(gtk4)
 BuildRequires:  pkgconfig(json-glib-1.0)
-BuildRequires:  pkgconfig(libadwaita-1) >= %{libadwaita_version}
+BuildRequires:  pkgconfig(libadwaita-1)
 BuildRequires:  pkgconfig(libarchive)
 BuildRequires:  pkgconfig(libsoup-3.0)
+BuildRequires:  pkgconfig(sdl3)
+BuildRequires:  pkgconfig(sqlite3)
+BuildRequires:  pkgconfig(yaml-0.1)
 
-##### Check dependencies
-# desktop-file-validate command
+# Tests
+BuildRequires:  appstream
+BuildRequires:  dejavu-sans-fonts
 BuildRequires:  desktop-file-utils
-# appstream-util command
-BuildRequires:  libappstream-glib
+BuildRequires:  git-core
+BuildRequires:  glibc-langpack-en
+BuildRequires:  make
+BuildRequires:  python3-devel
+BuildRequires:  xorg-x11-server-Xvfb
+BuildRequires:  xorg-x11-xauth
+BuildRequires:  /usr/bin/xmllint
 
-##### Runtime dependencies
-# fix: Directories without known owners: /usr/share/icons/hicolor/*
-Requires:       hicolor-icon-theme
+# Weak dep of gtk4; without it GSettings falls back to the keyfile backend
+Requires:       dconf%{?_isa}
+# lspci, for GPU detection
+Recommends:     pciutils
 
+# The testing package, until 0.6 became the stable version
+Provides:       protonplus-next = %{version}-%{release}
+Obsoletes:      protonplus-next < %{version}-%{release}
 
 %description
-ProtonPlus allows you to easily manage and update various compatibility tools
-like Proton, Wine, DXVK, and VKD3D across different launchers.
+ProtonPlus discovers, installs, updates, and removes compatibility tools for
+Steam and other Linux game launchers. It also manages Steam compatibility
+tool selections and game launch options.
 
 %prep
-%forgeautosetup
+# The tarball must be in upstream's SHA256SUMS
+sed -n 's|ProtonPlus-%{version}-source.tar.gz|%{SOURCE0}|p' %{SOURCE1} | sha256sum --check
+%autosetup -n ProtonPlus-%{version}
 
 %build
 %meson
@@ -70,12 +78,15 @@ like Proton, Wine, DXVK, and VKD3D across different launchers.
 %find_lang %{app_id}
 
 %check
-%meson_test
+desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
+# Serial: upstream's xvfb-run -a is racy.
+# Timeout: the slowest GUI test takes 22 of the default 30 s.
+%meson_test --num-processes 1 --timeout-multiplier 3
 
 %files -f %{app_id}.lang
 %license LICENSE.md
-%doc README.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md
-%{_bindir}/%{name}
+%doc README.md
+%{_bindir}/protonplus
 %{_datadir}/applications/%{app_id}.desktop
 %{_datadir}/glib-2.0/schemas/%{app_id}.gschema.xml
 %{_datadir}/icons/hicolor/*/apps/%{app_id}.png
