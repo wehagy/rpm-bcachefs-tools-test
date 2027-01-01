@@ -1,7 +1,7 @@
 %global app_id com.vysp3r.ProtonPlus
 
 Name:           protonplus
-Version:        0.6.9
+Version:        0.6.10
 Release:        %autorelease
 Summary:        Manage compatibility tools for Linux game launchers
 # Only arches upstream builds and tests
