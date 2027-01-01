@@ -1,4 +1,5 @@
 %global app_id com.vysp3r.ProtonPlus
+%global cosign_version 3.1.7
 
 Name:           protonplus
 Version:        0.6.10
@@ -13,6 +14,13 @@ License:        GPL-3.0-or-later AND CC-BY-4.0 AND FSFAP
 URL:            https://protonplus.vysp3r.com
 Source0:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/ProtonPlus-%{version}-source.tar.gz
 Source1:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/SHA256SUMS
+Source2:        https://github.com/Vysp3r/ProtonPlus/releases/download/v%{version}/SHA256SUMS.sigstore.json
+# Public keys of Sigstore, to verify without network:
+# https://github.com/sigstore/root-signing/blob/main/targets/trusted_root.json
+Source3:        trusted_root.json
+# Fedora does not package cosign
+Source4:        https://github.com/sigstore/cosign/releases/download/v%{cosign_version}/cosign-linux-amd64
+Source5:        https://github.com/sigstore/cosign/releases/download/v%{cosign_version}/cosign-linux-arm64
 
 BuildRequires:  gcc
 BuildRequires:  gettext
@@ -61,6 +69,19 @@ Wine, DXVK and VKD3D for Steam and other Linux game launchers. It also selects
 the tool and the launch options of each game.
 
 %prep
+# The list of checksums was signed by the release workflow of this version
+%ifarch x86_64
+echo "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  %{SOURCE4}" | sha256sum --check --strict
+install -m 0755 %{SOURCE4} cosign
+%else
+echo "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977  %{SOURCE5}" | sha256sum --check --strict
+install -m 0755 %{SOURCE5} cosign
+%endif
+./cosign verify-blob --trusted-root %{SOURCE3} --bundle %{SOURCE2} \
+    --certificate-identity https://github.com/Vysp3r/ProtonPlus/.github/workflows/release.yml@refs/tags/v%{version} \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    %{SOURCE1}
+rm cosign
 # The list has every file of the release: check only the one present
 (cd %{_sourcedir} && sha256sum --check --strict --ignore-missing SHA256SUMS)
 %autosetup -n ProtonPlus-%{version}
