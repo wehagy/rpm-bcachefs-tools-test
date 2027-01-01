@@ -1,5 +1,17 @@
 #!/bin/bash
 . /usr/share/beakerlib/beakerlib.sh || exit 1
+. ./lib.sh
+
+# Runs inside the virtual display
+window() {
+    protonplus & program=$!
+    timeout 60 xdotool search --sync --onlyvisible --name ProtonPlus || return 1
+    sleep 15
+    import -window root "$1" || return 2
+    kill -0 $program || return 3
+    kill $program
+}
+export -f window
 
 rlJournalStart
     rlPhaseStartTest "Command line"
@@ -8,12 +20,15 @@ rlJournalStart
     rlPhaseEnd
 
     rlPhaseStartTest "Window"
-        rlRun -s "GDK_BACKEND=x11 GSK_RENDERER=cairo xvfb-run -a dbus-run-session -- bash -c '
-            protonplus & program=\$!
-            timeout 60 xdotool search --sync --onlyvisible --name ProtonPlus || exit 1
-            sleep 10
-            kill -0 \$program || exit 2
-            kill \$program'"
+        rlRun "directory=$(mktemp -d -p /var/tmp)"
+        export HOME=$directory GDK_BACKEND=x11 GSK_RENDERER=cairo
+        rlRun "fake_steam"
+        rlRun -s "xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- bash -c 'window $directory/window.png'"
         rlAssertNotGrep "CRITICAL|cannot open|symbol lookup" "$rlRun_LOG" -E
+        # Kept with the results of the test
+        rlFileSubmit "$directory/window.png" window.png
+        colors=$(magick identify -format %k "$directory/window.png")
+        rlAssertGreater "The window is not blank: $colors colors" "${colors:-0}" 100
+        rlRun "rm -r $directory"
     rlPhaseEnd
 rlJournalEnd

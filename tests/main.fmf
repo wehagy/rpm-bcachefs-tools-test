@@ -5,7 +5,12 @@ duration: 30m
   summary: The program runs and opens its window
   order: 10
   test: ./program.sh
-  require: [dbus-daemon, xdotool, xorg-x11-server-Xvfb, xorg-x11-xauth]
+  require: [dbus-daemon, ImageMagick, xdotool, xorg-x11-server-Xvfb, xorg-x11-xauth]
+
+/proton:
+  summary: Proton is downloaded, installed and removed
+  order: 20
+  test: ./proton.sh
 
 # Last: it changes the installed packages
 /update:
