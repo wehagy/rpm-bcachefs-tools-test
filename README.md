@@ -1,46 +1,21 @@
-# 📦 ProtonPlus
+# protonplus
 
-Unofficial [ProtonPlus](https://github.com/Vysp3r/ProtonPlus) `rpm` package.\
-Although it is unofficial, the upstream is always willing to help, and we strive to collaborate whenever possible.
+[![Copr build status](https://copr.fedorainfracloud.org/coprs/wehagy/protonplus/package/protonplus/status_image/last_build.png)](https://copr.fedorainfracloud.org/coprs/wehagy/protonplus/package/protonplus/)
 
-To report packaging bugs, please use the [downstream issue tracker](https://github.com/wehagy/rpm-protonplus/issues).\
-For requests related to new features, bug reports, translations, and more, please refer to the [upstream issue tracker](https://github.com/Vysp3r/ProtonPlus/issues).\
-If you're not sure where to report your issue, you can submit it anywhere, and you will be directed to the correct tracker.
+Unofficial Fedora package for [ProtonPlus](https://github.com/Vysp3r/ProtonPlus), a manager of compatibility tools such as Proton, Wine, DXVK and VKD3D for Steam and other game launchers.
 
----
+## Installation
 
-## 📊 Status
+```shell
+sudo dnf copr enable wehagy/protonplus
+sudo dnf install protonplus
+```
 
-Copr project: [wehagy/protonplus](https://copr.fedorainfracloud.org/coprs/wehagy/protonplus)
+`protonplus-next` no longer exists: the next system update replaces it with `protonplus`.
 
-| **Spec File** | **Copr Build Status** |
-|---|---|
-| [protonplus.spec](https://github.com/wehagy/rpm-protonplus/blob/main/protonplus.spec) | [![Copr build status](https://copr.fedorainfracloud.org/coprs/wehagy/protonplus/package/protonplus/status_image/last_build.png)](https://copr.fedorainfracloud.org/coprs/wehagy/protonplus/package/protonplus/) |
-| [protonplus-next.spec](https://github.com/wehagy/rpm-protonplus/blob/protonplus-next/protonplus-next.spec) | [![Copr build status](https://copr.fedorainfracloud.org/coprs/wehagy/protonplus/package/protonplus-next/status_image/last_build.png)](https://copr.fedorainfracloud.org/coprs/wehagy/protonplus/package/protonplus-next/) |
+Fedora on `x86_64` and `aarch64`. RHEL and CentOS Stream are not supported.
 
----
+## Reporting issues
 
-## 📥 Installation Instructions
-
-1. **Enable this repository:**
-
-   **Fedora**
-   ```shell
-   sudo dnf copr enable wehagy/protonplus
-   ```
-
-2. **Install the package:**
-
-   **Stable**
-   ```shell
-   sudo dnf install protonplus
-   ```
-
-   **🚧 Testing: Use with Caution!**
-   ```shell
-   sudo dnf install protonplus-next
-   ```
-
----
-
-**⚠️  NOTE:** RHEL / CentOS Stream is not supported.
+- Packaging: [this repository](https://github.com/wehagy/rpm-protonplus/issues)
+- Anything else: [upstream](https://github.com/Vysp3r/ProtonPlus/issues)
