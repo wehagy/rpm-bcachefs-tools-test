@@ -2,9 +2,9 @@
 %global _lto_cflags %{nil}
 
 # DKMS version; with the release, each build gets its own source directory
-%define kmodver %{version}-%{release}
+%global kmodver %{version}-%{release}
 
-%define make_opts VERSION="%{version}" DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
+%global make_opts VERSION="%{version}" DKMS_VERSION="%{kmodver}" BUILD_VERBOSE=1 PREFIX=%{_prefix} ROOT_SBINDIR=%{_sbindir}
 
 Name:           bcachefs-tools
 Version:        1.40.2
