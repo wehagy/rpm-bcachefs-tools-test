@@ -34,10 +34,3 @@ jobs:
     trigger: pull_request
     targets: *targets
 
-  # main: what users install
-  - job: copr_build
-    trigger: commit
-    branch: main$
-    owner: wehagy
-    project: protonplus
-    targets: *targets
