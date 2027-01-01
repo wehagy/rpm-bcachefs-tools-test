@@ -66,7 +66,7 @@ tool selections and game launch options.
 
 %prep
 # The tarball must be in upstream's SHA256SUMS
-sha256sum %{SOURCE0} | cut -d' ' -f1 | grep -f - %{SOURCE1}
+sed -n 's|ProtonPlus-%{version}-source.tar.gz|%{SOURCE0}|p' %{SOURCE1} | sha256sum --check
 %autosetup -n ProtonPlus-%{version}
 
 %build
