@@ -1,0 +1,19 @@
+framework: beakerlib
+duration: 30m
+
+/program:
+  summary: The program runs and opens its window
+  order: 10
+  test: ./program.sh
+  require: [dbus-daemon, ImageMagick, xdotool, xorg-x11-server-Xvfb, xorg-x11-xauth]
+
+/proton:
+  summary: Proton is downloaded, installed and removed
+  order: 20
+  test: ./proton.sh
+
+# Last: it changes the installed packages
+/update:
+  summary: The published packages are replaced by this one
+  order: 90
+  test: ./update.sh

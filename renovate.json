@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [":gitSignOff"],
+  "enabledManagers": ["custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^protonplus\\.spec$/"],
+      "matchStrings": ["\\nVersion:\\s+(?<currentValue>\\S+)"],
+      "depNameTemplate": "protonplus",
+      "packageNameTemplate": "Vysp3r/ProtonPlus",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
+    }
+  ],
+  "semanticCommits": "disabled",
+  "commitMessageTopic": "",
+  "commitMessageExtra": "to {{newVersion}} upstream release",
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "none",
+  "automerge": true,
+  "platformAutomerge": false,
+  "assignees": ["wehagy"]
+}

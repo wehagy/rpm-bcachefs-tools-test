@@ -1,0 +1,5 @@
+summary: Install, open and update the program
+discover:
+  how: fmf
+execute:
+  how: tmt
