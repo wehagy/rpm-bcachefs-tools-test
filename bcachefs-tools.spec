@@ -73,7 +73,6 @@ Requires:       dkms >= 3.5.0
 Requires(post): dkms
 Requires(preun): dkms
 Requires:       gcc
-Requires:       kernel-devel
 Requires:       make
 Requires:       rust
 Requires:       rust-src
