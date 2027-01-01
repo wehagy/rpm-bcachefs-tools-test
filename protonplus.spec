@@ -73,7 +73,7 @@ the tool and the launch options of each game.
 %check
 desktop-file-validate %{buildroot}%{_datadir}/applications/%{app_id}.desktop
 # Upstream tests; the interface ones need a session bus
-dbus-run-session -- %meson_test
+dbus-run-session -- %{shrink:%meson_test}
 
 %files -f %{app_id}.lang
 %license LICENSE.md
