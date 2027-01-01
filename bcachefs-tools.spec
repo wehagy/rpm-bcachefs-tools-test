@@ -102,6 +102,9 @@ rm fs/scripts/fetch-module.sh
 # Purge debian stuff
 rm -rfv %{buildroot}/%{_datadir}/initramfs-tools
 
+%check
+%make_build %{make_opts} check
+
 %post -n dkms-bcachefs
 %dkms_post -m bcachefs -v %{kmodver}
 
