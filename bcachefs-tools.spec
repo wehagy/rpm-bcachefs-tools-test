@@ -104,6 +104,10 @@ export CARGO_NET_OFFLINE=true
 # Purge debian stuff
 rm -rfv %{buildroot}/%{_datadir}/initramfs-tools
 
+%check
+export CARGO_NET_OFFLINE=true
+%make_build %{make_opts} check
+
 %post -n dkms-bcachefs
 %dkms_post -m bcachefs -v %{kmodver}
 
