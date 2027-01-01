@@ -91,14 +91,12 @@ rm fs/scripts/fetch-module.sh
 
 %build
 # No %%cargo_prep: it would delete upstream's .cargo/config.toml, which the build needs
-export CARGO_NET_OFFLINE=true
 %make_build %{make_opts}
 %{cargo_license_summary}
 %{cargo_license} > LICENSE.rust-deps
 %cargo_vendor_manifest
 
 %install
-export CARGO_NET_OFFLINE=true
 %make_install %{make_opts}
 
 # Purge debian stuff
