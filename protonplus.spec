@@ -9,7 +9,7 @@ ExclusiveArch:  x86_64 aarch64
 
 # ProtonPlus, and the Lutris and WineZGUI logos: GPL-3.0-or-later
 # Bottles and Heroic logos: GPL-3.0-only
-# fork.svg (IconPark), rocket.svg (Noto Emoji): Apache-2.0
+# fork.svg (IconPark), images/rocket.svg (Noto Emoji): Apache-2.0
 # Font Awesome icons, Faugus logo: CC-BY-4.0
 # Application icon: CC-BY-SA-4.0
 # AppStream metadata: FSFAP

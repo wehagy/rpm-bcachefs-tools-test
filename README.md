@@ -11,7 +11,7 @@ sudo dnf copr enable wehagy/protonplus
 sudo dnf install protonplus
 ```
 
-`protonplus-next` no longer exists: the next system update replaces it with `protonplus`.
+`protonplus-next` is now `protonplus`: the next system update replaces it.
 
 Fedora on `x86_64` and `aarch64`. RHEL and CentOS Stream are not supported.
 

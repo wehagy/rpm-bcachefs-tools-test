@@ -25,7 +25,7 @@ rlJournalStart
         rlRun "fake_steam"
         rlRun -s "xvfb-run -a -s '-screen 0 1280x1024x24' dbus-run-session -- bash -c 'window $directory/window.png'"
         # Only the program: the log has the other processes of the session too
-        rlAssertNotGrep "protonplus.*(CRITICAL|cannot open|symbol lookup)" "$rlRun_LOG" -E
+        rlAssertNotGrep "(protonplus|\(process:).*(CRITICAL|cannot open|symbol lookup)" "$rlRun_LOG" -E
         # Kept with the results of the test
         rlFileSubmit "$directory/window.png" window.png
         colors=$(magick identify -format %k "$directory/window.png")
