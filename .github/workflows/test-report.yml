@@ -18,4 +18,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: wehagy/rpm-bcachefs-tools-test@704c452976a208868e22b60c46cba72aa39609d8
+      - uses: wehagy/rpm-bcachefs-tools-test@e018477a0d4ea7842436f21b2375c8f132907814
