@@ -1,0 +1,7 @@
+[tools.fedora-review]
+exclude = [
+  # The headers are source code of the kernel module, built by DKMS
+  "CheckHeaderFiles",
+  # The only service is a template without [Install]: nothing to enable
+  "CheckSystemdUnitdirScriplets",
+]

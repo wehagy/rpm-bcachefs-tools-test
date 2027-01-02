@@ -39,6 +39,15 @@ jobs:
     targets:
       - fedora-all
       - fedora-all-aarch64
+    tmt_plan: ^/plans/module$
+
+  - job: tests
+    trigger: pull_request
+    identifier: fedora-review
+    targets:
+      - fedora-latest-stable
+      - fedora-rawhide
+    tmt_plan: ^/plans/fedora-review$
 
   # main: what users install
   - job: copr_build
