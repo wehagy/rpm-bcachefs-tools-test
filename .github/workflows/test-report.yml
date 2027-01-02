@@ -10,7 +10,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: test-report-${{ github.event.check_run.head_sha }}
+  group: test-report-${{ github.event.check_run.app.slug }}-${{ github.event.check_run.head_sha }}
 
 jobs:
   publish:
@@ -18,4 +18,4 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: wehagy/rpm-bcachefs-tools-test@e018477a0d4ea7842436f21b2375c8f132907814
+      - uses: wehagy/rpm-bcachefs-tools-test@d17118dfdfbc6287ddd7c8adb823c8de73d768f3
