@@ -2,6 +2,9 @@
 . /usr/share/beakerlib/beakerlib.sh || exit 1
 . ./lib.sh
 
+# Each one is opened by the action of the same name
+export SCREENS="preferences help about"
+
 # Runs under Xvfb. A screen is opened by the program's own action, without
 # clicks, so a new layout does not break the test
 screens() {
@@ -16,7 +19,7 @@ screens() {
     import -window root "$1/tools.png"
     # The actions of the running program; gapplication only lists the desktop file's
     gdbus call --session --dest $id --object-path "/${id//.//}" --method org.gtk.Actions.List > "$1/actions" || return 4
-    for screen in preferences help about; do
+    for screen in $SCREENS; do
         grep -q "'$screen'" "$1/actions" || continue
         gapplication action $id $screen
         sleep 4
@@ -29,9 +32,10 @@ screens() {
 }
 export -f screens
 
-# The picture is kept as a test artifact
+# The window is kept as a test artifact, without the empty screen around it
 check_screen() {
-    rlFileSubmit "$directory/$1.png" "$1.png"
+    rlRun "magick '$directory/$1.png' -bordercolor black -border 1 -trim +repage '$directory/$1-window.png'"
+    rlFileSubmit "$directory/$1-window.png" "$1.png"
     colors=$(magick identify -format %k "$directory/$1.png")
     rlAssertGreater "The screen is not blank: $colors colors" "${colors:-0}" 300
 }
@@ -54,9 +58,11 @@ rlJournalStart
         check_screen tools
     rlPhaseEnd
 
-    for screen in preferences help about; do
+    for screen in $SCREENS; do
         rlPhaseStartTest "${screen^} screen"
-            if grep -q "'$screen'" "$directory/actions"; then
+            if ! grep -q "'quit'" "$directory/actions"; then
+                rlFail "The program did not tell its actions"
+            elif grep -q "'$screen'" "$directory/actions"; then
                 check_screen $screen
                 # 0 is the same picture: the dialog did not open over the window
                 change=$(magick compare -metric RMSE "$directory/tools.png" "$directory/$screen.png" null: 2>&1 | sed 's/.*(\(.*\))/\1/')
