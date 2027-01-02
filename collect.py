@@ -1,231 +1,352 @@
 #!/usr/bin/env python3
-"""One JSON with the builds and tests of a pull request tested by Packit.
+"""Collects the Packit builds and tests of a pull request into one JSON file.
 
-collect.py OWNER/REPO PR OUTPUT.json    (public data only; GH_TOKEN is optional)
+    collect.py OWNER/REPO PULL_REQUEST OUTPUT.json    (public data only; GH_TOKEN is optional)
+
+An answer that cannot be read or understood stops the program: the pull request keeps
+its previous page, which is better than a wrong one.
+
+The JSON is all that render.py knows:
+    targets   the machines, in the order to show them: id, release, arch
+    groups    the build, each test and the review. Its steps have one cell for each
+              machine where they ran: state (ok, bad, wait or none), text and log.
+              A bad cell also has message, cause (the number of its cause) and
+              first (whether it is the failure that gave the cause its name)
+    causes    equal first failures, with the machines they happened on. The kind is
+              build, run, test, step or review: what failed
 """
-import base64, functools, gzip, html, json, os, re, struct, sys, time, urllib.request, zlib
+import base64
+import gzip
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ElementTree
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from typing import NamedTuple
 
-repo, pr, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+GITHUB = "https://api.github.com/"
+PACKIT = "https://prod.packit.dev/api/"
+REVIEW = "fedora-review"  # the identifier of the Packit job that runs it
+MESSAGE_LIMIT = 160
+# What tmt says of a step and Testing Farm of a test. A warning is a failed setup.
+STATES = {
+    "pass": "ok", "passed": "ok", "info": "ok",
+    "fail": "bad", "failed": "bad", "error": "bad", "warn": "bad", "needs_inspection": "bad",
+    "skip": "none", "skipped": "none", "not_applicable": "none",
+}
 
 
-def get(url, tries=3):
-    if not url.startswith('https://'):
-        raise ValueError('not an https address: ' + url)
-    h = {'User-Agent': 'curl/8'}
-    if url.startswith('https://api.github.com/') and os.environ.get('GH_TOKEN'):
-        h['Authorization'] = 'Bearer ' + os.environ['GH_TOKEN']
-    for n in range(tries):
+class Check(NamedTuple):
+    kind: str  # build, test or review
+    target: str
+    job: str  # the identifier in packit.yaml, often empty
+    state: str
+    url: str
+
+    @property
+    def number(self):
+        return self.url.rsplit("/", 1)[1]
+
+
+@dataclass
+class Result:
+    """What one step did on one machine."""
+    kind: str  # build, run, test, step or review
+    group: str
+    step: str
+    target: str
+    state: str
+    text: str
+    log: str
+    message: str = "failed"
+
+
+@dataclass
+class Findings:
+    """Everything one check has to show."""
+    results: list = field(default_factory=list)
+    screenshots: list = field(default_factory=list)
+
+
+# Reading
+
+def get(url):
+    """The content of an address, or None when there is nothing there."""
+    if not url.startswith("https://"):
+        raise ValueError(f"not an https address: {url}")
+    request = urllib.request.Request(url, headers={"User-Agent": "packit-test-report"})
+    if url.startswith(GITHUB) and os.environ.get("GH_TOKEN"):
+        # unredirected: it never follows a redirect to another server
+        request.add_unredirected_header("Authorization", f"Bearer {os.environ['GH_TOKEN']}")
+    for wait in (5, 20, None):
         try:
-            return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=60).read()
-        except Exception:
-            if n == tries - 1:
+            return urllib.request.urlopen(request, timeout=60).read()
+        except urllib.error.HTTPError as error:
+            if error.code in (404, 410):
+                return None
+            if wait is None or error.code < 500 and error.code != 429:
                 raise
-            time.sleep(2)
+        except OSError:
+            if wait is None:
+                raise
+        time.sleep(wait)
 
 
-def js(url):
-    return json.loads(get(url))
+def get_json(url):
+    body = get(url)
+    if body is None:
+        sys.exit(f"Not found: {url}")
+    return json.loads(body)
 
 
-def secs(n):
-    return f'{n} s' if n < 90 else f'{round(n / 60)} min'
+def get_text(url):
+    """The text of a log, or an empty one when it was not kept."""
+    body = get(url) or b""
+    return (gzip.decompress(body) if body[:2] == b"\x1f\x8b" else body).decode(errors="replace")
 
 
-e = html.escape
-info = js(f'https://api.github.com/repos/{repo}/pulls/{pr}')
-sha = info['head']['sha']
-checks = js(f'https://api.github.com/repos/{repo}/commits/{sha}/check-runs?per_page=100&filter=latest')['check_runs']
-# only Packit's: other checks have other names and nothing to show here
-checks = [c for c in checks if re.match(r'(rpm-build|testing-farm):[^:]+-[^:]+(:|$)', c['name'])]
-if not checks:
-    sys.exit('no Packit builds or tests in this pull request yet')
-rows, cells, shots, targets, problems = [], {}, [], set(), []
+def find(pattern, text, default=""):
+    match = re.search(pattern, text, re.M)
+    return match[1].strip() if match else default
 
 
-def put(group, row, target, state, text, link):
-    if (group, row) not in rows:
-        rows.append((group, row))
-    cells[group, row, target] = (state, text, link)
+def duration(seconds):
+    return f"{seconds} s" if seconds < 90 else f"{round(seconds / 60)} min"
 
 
-def load(c):
-    """Everything the page needs from one check, fetched in parallel."""
-    kind, target, *ident = c['name'].split(':')
-    d = {'check': c, 'kind': kind, 'target': target, 'ident': ident[0] if ident else '', 'phases': [], 'png': [], 'cases': []}
-    if c['status'] != 'completed':
-        return d
-    job = c['details_url'].rsplit('/', 1)[1]
-    if kind == 'rpm-build':
-        d['build'] = js(f'https://prod.packit.dev/api/copr-builds/{job}')
-        return d
-    run = js(f'https://prod.packit.dev/api/testing-farm/{job}')
-    d['url'] = run['web_url'] or c['details_url']
-    try:
-        xml = get(run['web_url'].rstrip('/') + '/results.xml').decode(errors='replace')
-    except Exception:
-        return d
-    for m in re.finditer(r'<testcase name="([^"]+)" result="([^"]+)" time="(\d+)"(.*?)</testcase>', xml, re.S):
-        name, result, t, body = m.groups()
-        links = re.findall(r'href="([^"]+)"', body)
-        # the last mention of each one: there the steps are in running order
-        links = list(dict.fromkeys(links[::-1]))[::-1]
-        d['cases'].append((name, result, int(t), links))
-        for l in links:
-            if re.search(r'/data/[^/]+/output\.txt$', l):
-                d['phases'].append((name, l, get(l).decode(errors='replace')))
-            elif l.endswith('.png'):
-                d['png'].append((l, crop(get(l))))
-            elif l.endswith('review.json'):
-                d['review'] = len(json.loads(get(l)).get('issues') or [])
-    return d
+def file_name(url):
+    return url.rsplit("/", 1)[-1]
 
 
-@functools.lru_cache(None)  # most machines draw the very same picture
-def crop(png):
-    """The picture without the black screen around the window; anything unusual comes back as it is."""
-    w, h, depth, kind, _, _, lace = struct.unpack('>IIBBBBB', png[16:29])
-    if depth != 8 or kind not in (2, 6) or lace:
-        return png
-    data, i = b'', 8
-    while i < len(png):
-        n = struct.unpack('>I', png[i:i + 4])[0]
-        if png[i + 4:i + 8] == b'IDAT':
-            data += png[i + 8:i + 8 + n]
-        i += n + 12
-    data, px = zlib.decompress(data), 3 if kind == 2 else 4
-    size, prev, lines = w * px, bytearray(w * px), []
-    for y in range(h):
-        f, line = data[y * (size + 1)], bytearray(data[y * (size + 1) + 1:(y + 1) * (size + 1)])
-        for x in range(size) if f else ():
-            a, b = line[x - px] if x >= px else 0, prev[x]
-            if f == 4:
-                c = prev[x - px] if x >= px else 0
-                pa, pb, pc = abs(b - c), abs(a - c), abs(a + b - 2 * c)
-                a = a if pa <= pb and pa <= pc else b if pb <= pc else c
-            line[x] = (line[x] + (a if f in (1, 4) else b if f == 2 else (a + b) // 2)) & 255
-        lines.append(line)
-        prev = line
-    lit = [[x for x in range(w) if max(l[x * px:x * px + 3]) > 24] for l in lines]
-    ys = [y for y, l in enumerate(lit) if l]
-    if not ys:
-        return png
-    x0, x1 = min(l[0] for l in lit if l), max(l[-1] for l in lit if l) + 1
-    raw = b''.join(b'\0' + bytes(lines[y][x0 * px:x1 * px]) for y in range(ys[0], ys[-1] + 1))
-
-    def chunk(name, body):
-        return struct.pack('>I', len(body)) + name + body + struct.pack('>I', zlib.crc32(name + body))
-    return (png[:8] + chunk(b'IHDR', struct.pack('>IIBBBBB', x1 - x0, ys[-1] + 1 - ys[0], 8, kind, 0, 0, 0))
-            + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
+def known_state(result, where):
+    if result not in STATES:
+        sys.exit(f"Unknown result {result!r} in {where}")
+    return STATES[result]
 
 
-def why(url):
-    """The line of a build log that says what failed."""
-    try:
-        log = get(url)
-        log = (gzip.decompress(log) if log[:2] == b'\x1f\x8b' else log).decode(errors='replace')
-    except Exception:
-        return 'failed'
-    m = re.search(r'^test .+ FAILED$', log, re.M) or re.search(r'^error: .+', log, re.M)
-    return m[0][:160] if m else 'failed'
-
-
-with ThreadPoolExecutor(6) as pool:
-    data = list(pool.map(load, checks))
-data.sort(key=lambda d: (d['kind'] != 'rpm-build', d['ident'], 'x86_64' not in d['target'], 'rawhide' in d['target'], d['target']))
-
-for d in data:
-    c, t = d['check'], d['target']
-    targets.add(t)
-    good = c['conclusion'] == 'success'
-    if d['kind'] == 'rpm-build':
-        group, row = 'Package', 'Build'
-    elif d['ident']:
-        group, row = 'Fedora packaging rules', d['ident']
-    else:
-        group, row = 'Tests', 'Whole machine'
-    if c['status'] != 'completed':
-        put(group, row, t, 'wait', 'running', c['details_url'])
-        continue
-    if d['kind'] == 'rpm-build':
-        b = d['build']
-        n = (b.get('build_finished_time') or 0) - (b.get('build_start_time') or 0)
-        put(group, row, t, 'ok' if good else 'bad', secs(n) if n > 0 else '', (not good and b.get('build_logs_url')) or b.get('web_url') or c['details_url'])
-        if not good:
-            problems.append((t, 'Build', 'Build', why(b.get('build_logs_url')), b.get('build_logs_url') or c['details_url']))
-        continue
-    if d['ident']:
-        n = d.get('review')
-        link = next((l for x in d['cases'] for l in x[3] if l.endswith('review.txt')), d['url'])
-        text = 'did not finish' if n is None else f'{n} issue' + ('' if n == 1 else 's')
-        put(group, row, t, 'ok' if good else 'bad', text, link)
-        if not good:
-            problems.append((t, d['ident'], d['ident'], text, link))
-        continue
-    found = []
-    for name, link, log in d['phases']:
-        title = re.search(r'^::   (.+)$', log, re.M)
-        start = re.search(r':: \[ ([\d:]+) \]', log)
-        title = re.sub(r'\.fc\d+$', '', title[1].strip()) if title else link.split('/')[-2]
-        dur = re.search(r'Duration: (\d+)s', log)
-        passed = 'RESULT: PASS' in log
-        fail = re.search(r'\[   FAIL   \] :: (.+)', log)
-        skip = re.search(r':: SKIP: (.+)', log)
-        turn = int((re.search(r'-(\d+)/data/', link) or [0, 0])[1])
-        found.append((name, (turn, start[1] if start else ''), title, passed, int(dur[1]) if dur else 0, fail, skip, link))
-    for name, _, title, passed, dur, fail, skip, link in sorted(found, key=lambda x: x[1]):
-        if passed and title in ('Setup', 'Cleanup'):
+def read_checks(repo, commit):
+    """Packit's builds and tests: the other checks have nothing to show here."""
+    answer = get_json(f"{GITHUB}repos/{repo}/commits/{commit}/check-runs?per_page=100&filter=latest")
+    if answer["total_count"] > 100:
+        sys.exit("More than 100 checks, and only the first 100 were read")
+    checks = []
+    for check in answer["check_runs"]:
+        packit_kind, target, job = (check["name"].split(":") + ["", ""])[:3]
+        kind = {"rpm-build": "build", "testing-farm": "review" if job == REVIEW else "test"}.get(packit_kind)
+        if check["app"]["slug"] != "packit-as-a-service" or not kind or "-" not in target:
             continue
-        # a step that says SKIP did not prove anything, so it is not a pass
-        put(name.rsplit('/', 1)[1], title, t, 'bad' if not passed else 'none' if skip else 'ok', skip[1].strip() if passed and skip else secs(dur), link)
-        if not passed:
-            problems.append((t, name.rsplit('/', 1)[1], title, fail[1][:160] if fail else 'failed', link))
-    if not found:
-        put(group, row, t, 'ok' if good else 'bad', '' if good else 'failed', d['url'])
-        if not good:
-            problems.append((t, row, row, 'failed', d['url']))
-    # in the order the test made them, which its log tells
-    told = ''.join(x[2] for x in sorted(d['phases'], key=lambda x: int((re.search(r'-(\d+)/data/', x[1]) or [0, 0])[1])))
-    shots += sorted(((t, l, p) for l, p in d['png']), key=lambda s: (told + s[1].rsplit('/', 1)[1]).index(s[1].rsplit('/', 1)[1]))
-
-order = sorted(targets, key=lambda t: ('rawhide' in t, t.rsplit('-', 1)[0], t.rsplit('-', 1)[1] != 'x86_64', t))
-done = [d for d in data if d['check']['status'] == 'completed']
-passed = sum(d['check']['conclusion'] == 'success' for d in done)
-waiting = len(data) - len(done)
-ARCH = r'x86_64|aarch64|ppc64le|s390x'
-names = {}
-try:  # the sentences the tests already have
-    fmf = get(f'https://raw.githubusercontent.com/{repo}/{sha}/tests/main.fmf').decode()
-    names = dict(re.findall(r'^/([\w-]+):\n(?:  .*\n)*?  summary: (.+)', fmf, re.M))
-except Exception:
-    pass
+        ended = {"success": "ok", "neutral": "none", "skipped": "none"}.get(check["conclusion"], "bad")
+        checks.append(Check(kind, target, job, ended if check["status"] == "completed" else "wait", check["details_url"]))
+    # the order of the causes and of the steps: the newest stable Fedora on x86_64 has the most to say
+    order = {"build": 0, "test": 1, "review": 2}
+    return sorted(checks, key=lambda c: (order[c.kind], c.job, "x86_64" not in c.target, "rawhide" in c.target, c.target))
 
 
-def target(t):
-    rel, arch = t.rsplit('-', 1)
-    return {'id': t, 'release': rel.replace('fedora-', 'Fedora '), 'arch': arch}
+def read_check(check):
+    if check.state in ("wait", "none"):
+        return Findings([whole_check(check, "running" if check.state == "wait" else "skipped by Packit", check.url)])
+    return {"build": read_build, "test": read_tests, "review": read_review}[check.kind](check)
 
 
-groups = []
-for g, row in sorted(rows, key=lambda x: ({'Package': 0, 'Fedora packaging rules': 2}.get(x[0], 1), rows.index(x))):
-    if not groups or groups[-1]['name'] != g:
-        groups.append({'name': g, 'summary': names.get(g, ''), 'kind': {'Package': 'build', 'Fedora packaging rules': 'review'}.get(g, 'test'), 'steps': []})
-    groups[-1]['steps'].append({'title': row, 'cells': {t: dict(zip(('state', 'text', 'log'), cells[g, row, t])) for t in order if (g, row, t) in cells}})
-runs, causes = {}, {}
-for t, run, step, msg, url in problems:
-    runs.setdefault((t, run == step), []).append((run, step, msg, url))
-for (t, _), items in runs.items():
-    run, step, msg, url = items[0]
-    c = causes.setdefault((run, step, re.sub(ARCH, '<arch>', msg)), {'test': run, 'step': step, 'message': msg, 'where': [], 'also_failed_later': []})
-    c['where'].append({'target': t, 'log': url})
-    for a, b, m, _ in items[1:]:
-        x = {'test': a, 'step': b, 'message': re.sub(ARCH, '<arch>', m)}
-        if x not in c['also_failed_later']:
-            c['also_failed_later'].append(x)
-result = {
-    'repo': repo, 'pr': pr, 'title': info['title'], 'url': info['html_url'], 'commit': sha, 'generated': time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()),
-    'checks': {'total': len(data), 'passed': passed, 'failed': len(done) - passed, 'running': waiting},
-    'targets': [target(t) for t in order], 'groups': groups, 'causes': list(causes.values()),
-    'screenshots': [{'target': t, 'name': l.rsplit('/', 1)[1][:-4], 'link': l, 'png_base64': base64.b64encode(p).decode()} for t, l, p in sorted(shots, key=lambda x: order.index(x[0]))]}
-json.dump(result, open(out, 'w'), indent=1)
-print(result['checks'], [(g['name'], g['summary'], len(g['steps'])) for g in groups], 'causes', len(causes), 'shots', len(shots))
+def whole_check(check, text, log, **more):
+    """One result for a check that has no steps to tell."""
+    kind, group, step = {
+        "build": ("build", "Package", "Build"),
+        "test": ("run", "Tests", "Whole machine"),
+        "review": ("review", "Fedora packaging rules", REVIEW),
+    }[check.kind]
+    return Result(kind, group, step, check.target, **{"state": check.state, "text": text, "log": log, **more})
+
+
+def read_build(check):
+    build = get_json(f"{PACKIT}copr-builds/{check.number}")
+    seconds = (build["build_finished_time"] or 0) - (build["build_start_time"] or 0)
+    text = duration(seconds) if seconds > 0 else ""
+    page = build["web_url"] or check.url
+    if check.state == "ok":
+        return Findings([whole_check(check, text, page)])
+    log = build["build_logs_url"]
+    return Findings([whole_check(check, text, log or page, message=why_not_built(get_text(log)) if log else "failed")])
+
+
+def why_not_built(log):
+    """The line that says it best: a failed test of a Rust program, or the first error of rpmbuild."""
+    failed = find(r"^(test .+ FAILED)$", log) or find(r"^(error: .+)", log)
+    return failed[:MESSAGE_LIMIT] or "failed"
+
+
+def read_run(check):
+    """The page of a Testing Farm run and its tests; no tests when it ended before the first one."""
+    run = None
+    if "/testing-farm/" in check.url:
+        run = get_json(f"{PACKIT}testing-farm/{check.number}")["web_url"]
+    xml = get(f"{run.rstrip('/')}/results.xml") if run else None
+    # ElementTree reads no external entity, and expat stops the ones that grow without end
+    return run or check.url, list(ElementTree.fromstring(xml).iter("testcase")) if xml else []
+
+
+def log_links(element):
+    """Every log once, where it was last mentioned: there they are in running order."""
+    links = [log.get("href") for log in element.iter("log")]
+    return list(dict.fromkeys(links[::-1]))[::-1]
+
+
+def read_review(check):
+    page, tests = read_run(check)
+    files = {file_name(link): link for test in tests for link in log_links(test)}
+    log = files.get("review.txt", page)
+    answer = get(files["review.json"]) if "review.json" in files else None
+    if answer is None:
+        # a check that passed without its answer proved nothing
+        state = "bad" if check.state == "bad" else "none"
+        return Findings([whole_check(check, "did not finish", log, state=state, message="did not finish")])
+    issues = len(json.loads(answer).get("issues") or [])
+    text = f"{issues} issue" + ("" if issues == 1 else "s")
+    return Findings([whole_check(check, text, log, message=text)])
+
+
+def read_tests(check):
+    page, tests = read_run(check)
+    found = Findings()
+    for test in tests:
+        steps, told = read_steps(test, check.target)
+        found.results += steps
+        pictures = [link for link in log_links(test) if link.endswith(".png")]
+        # the steps name their pictures, so their logs tell the order
+        pictures.sort(key=lambda link: told.find(file_name(link)) if file_name(link) in told else len(told))
+        found.screenshots += [{"target": check.target, "name": file_name(link)[:-4], "link": link,
+                               "png_base64": base64.b64encode(get(link) or b"").decode()} for link in pictures]
+    if check.state == "bad" and not any(result.state == "bad" for result in found.results):
+        found.results.append(whole_check(check, "failed", page))
+    elif not found.results:
+        found.results.append(whole_check(check, "", page))
+    return found
+
+
+def read_steps(test, target):
+    """The steps of one test and the text of their logs."""
+    name = test.get("name")
+    results, told = [], ""
+    for step in test.iter("subresult"):
+        link = next(iter(log_links(step)), "")
+        log = get_text(link) if link else ""
+        told += log
+        state = known_state(step.get("result"), f"{name}{step.get('name')}")
+        title = re.sub(r"\.fc\d+$", "", find(r"^::   (.+)$", log) or step.get("name").strip("/").replace("-", " "))
+        if state == "ok" and title in ("Setup", "Cleanup"):
+            continue
+        text = duration(int(find(r"Duration: (\d+)s", log, "0")))
+        skipped = find(r":: SKIP: (.+)", log)
+        if state == "ok" and skipped:  # it did not prove anything, so it is not a pass
+            state, text = "none", skipped
+        message = find(r"\[   FAIL   \] :: (.+)", log)[:MESSAGE_LIMIT] or "failed"
+        results.append(Result("step", name, title, target, state, text, link, message))
+    state = known_state(test.get("result"), name)
+    if not results or state == "bad" and not any(result.state == "bad" for result in results):
+        # a crash, a time limit or a check of tmt: the test ended without a step that says so
+        log = test.find(".//log[@name='testout.log']")
+        results.append(Result("test", name, "Whole test", target, state, "", "" if log is None else log.get("href"),
+                              "No step of this test says why: see its whole log"))
+    return results, told
+
+
+def read_summaries(repo, commit):
+    """The sentence each test already has in tests/main.fmf."""
+    fmf = get(f"https://raw.githubusercontent.com/{repo}/{commit}/tests/main.fmf") or b""
+    return dict(re.findall(r"^/([\w-]+):\n(?:  .*\n)*?  summary: (.+)", fmf.decode(errors="replace"), re.M))
+
+
+# Putting together
+
+def find_causes(findings):
+    """Equal first failures are one cause; what failed after the first one follows from it."""
+    chains, unbuilt = [], {}
+    for found in findings:
+        failures = [result for result in found.results if result.state == "bad"]
+        if not failures:
+            continue
+        target = failures[0].target
+        if target in unbuilt:  # nothing can work there without the package
+            unbuilt[target] += failures
+            continue
+        chains.append(failures)
+        if failures[0].kind == "build":
+            unbuilt[target] = failures
+    causes, cause_of = {}, {}
+    for first, *later in chains:
+        arch = first.target.rsplit("-", 1)[1]
+
+        def describe(result):
+            return {"test": short(result.group), "step": result.step, "message": result.message.replace(arch, "<arch>")}
+        cause = causes.setdefault((first.kind, *describe(first).values()), {
+            "kind": first.kind, **describe(first), "message": first.message, "where": [], "also_failed_later": []})
+        cause["where"].append({"target": first.target, "log": first.log})
+        cause["also_failed_later"] += [x for x in map(describe, later) if x not in cause["also_failed_later"]]
+        number = list(causes.values()).index(cause) + 1
+        for result in (first, *later):
+            cause_of[id(result)] = {"cause": number, "first": result is first, "message": result.message}
+    return list(causes.values()), cause_of
+
+
+def short(group):
+    return group.rsplit("/", 1)[-1]
+
+
+def group_results(results, targets, summaries, cause_of):
+    """One group for the build, one for each test and one for the review, in that order."""
+    kinds = {"build": "build", "review": "review"}  # the rest is a test
+    groups = {}
+    for result in results:
+        group = groups.setdefault((kinds.get(result.kind, "test"), result.group), {})
+        cells = group.setdefault(result.step, {})
+        known = cells.get(result.target)
+        if known is None or known["state"] != "bad":  # of two results in one place, the failure stays
+            cells[result.target] = {"state": result.state, "text": result.text, "log": result.log, **cause_of.get(id(result), {})}
+    names = [short(name) for _, name in groups]
+    return [{
+        "name": short(name) if names.count(short(name)) == 1 else name,
+        "summary": summaries.get(short(name), "") if kind == "test" else "",
+        "kind": kind,
+        "steps": [{"title": title, "cells": {t: cells[t] for t in targets if t in cells}} for title, cells in steps.items()],
+    } for (kind, name), steps in sorted(groups.items(), key=lambda item: ("build", "test", "review").index(item[0][0]))]
+
+
+def describe_target(target):
+    release, arch = target.rsplit("-", 1)
+    return {"id": target, "release": release.replace("fedora-", "Fedora "), "arch": arch}
+
+
+def report(repo, number):
+    pull_request = get_json(f"{GITHUB}repos/{repo}/pulls/{number}")
+    commit = pull_request["head"]["sha"]
+    checks = read_checks(repo, commit)
+    if not checks:
+        sys.exit("No Packit builds or tests in this pull request yet")
+    with ThreadPoolExecutor(6) as pool:
+        findings = list(pool.map(read_check, checks))
+    targets = sorted({check.target for check in checks},
+                     key=lambda t: ("rawhide" in t, t.rsplit("-", 1)[0], not t.endswith("-x86_64"), t))
+    causes, cause_of = find_causes(findings)
+    states = [check.state for check in checks]
+    return {
+        "repo": repo, "pr": number, "title": pull_request["title"], "url": pull_request["html_url"], "commit": commit,
+        "generated": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
+        "checks": {"total": len(checks), "passed": states.count("ok"), "failed": states.count("bad"), "running": states.count("wait")},
+        "targets": [describe_target(target) for target in targets],
+        "groups": group_results([r for found in findings for r in found.results], targets, read_summaries(repo, commit), cause_of),
+        "causes": causes,
+        "screenshots": sorted((shot for found in findings for shot in found.screenshots), key=lambda shot: targets.index(shot["target"])),
+    }
+
+
+if __name__ == "__main__":
+    data = report(sys.argv[1], int(sys.argv[2]))
+    with open(sys.argv[3], "w") as output:
+        json.dump(data, output, indent=1)
+    print(data["checks"], [(group["name"], len(group["steps"])) for group in data["groups"]],
+          len(data["causes"]), "causes,", len(data["screenshots"]), "screenshots")
