@@ -1,5 +1,14 @@
-summary: Install, open and update the program
-discover:
-  how: fmf
-execute:
-  how: tmt
+/program:
+  summary: Install, open and update the program
+  discover:
+    how: fmf
+  execute:
+    how: tmt
+
+# In its own virtual machine: the dependencies of fedora-review would hide
+# the ones missing in the package
+/fedora-review:
+  plan:
+    import:
+      url: https://github.com/packit/tmt-plans
+      name: /plans/fedora-review
