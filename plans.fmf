@@ -1,5 +1,14 @@
-summary: Build, load and use the kernel module
-discover:
-  how: fmf
-execute:
-  how: tmt
+/module:
+  summary: Build, load and use the kernel module
+  discover:
+    how: fmf
+  execute:
+    how: tmt
+
+# In its own virtual machine: the dependencies of fedora-review would hide
+# the ones missing in the packages
+/fedora-review:
+  plan:
+    import:
+      url: https://github.com/packit/tmt-plans
+      name: /plans/fedora-review
