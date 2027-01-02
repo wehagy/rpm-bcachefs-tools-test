@@ -1,0 +1,27 @@
+name: Packit test report
+description: Publishes one page with the Packit builds and tests in the Artifacts tab of the pull request
+
+inputs:
+  pull-request:
+    description: Number of the pull request. Without it, the open one whose last commit is `commit`
+    default: ""
+  commit:
+    description: Commit that was tested
+    default: ${{ github.event.check_run.head_sha }}
+  name:
+    description: Name of the artifact. Publishing again under the same name updates it
+    default: test-report
+  token:
+    description: Token that can read checks and write pull requests
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/publish.sh"'
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        PR: ${{ inputs.pull-request }}
+        COMMIT: ${{ inputs.commit }}
+        NAME: ${{ inputs.name }}
