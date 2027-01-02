@@ -3,7 +3,7 @@
 
 collect.py OWNER/REPO PR OUTPUT.json    (public data only; GH_TOKEN is optional)
 """
-import base64, gzip, html, json, os, re, struct, sys, time, urllib.request, zlib
+import base64, functools, gzip, html, json, os, re, struct, sys, time, urllib.request, zlib
 from concurrent.futures import ThreadPoolExecutor
 
 repo, pr, out = sys.argv[1], int(sys.argv[2]), sys.argv[3]
@@ -79,6 +79,7 @@ def load(c):
     return d
 
 
+@functools.lru_cache(None)  # most machines draw the very same picture
 def crop(png):
     """The picture without the black screen around the window; anything unusual comes back as it is."""
     w, h, depth, kind, _, _, lace = struct.unpack('>IIBBBBB', png[16:29])
@@ -147,7 +148,7 @@ for d in data:
     if d['kind'] == 'rpm-build':
         b = d['build']
         n = (b.get('build_finished_time') or 0) - (b.get('build_start_time') or 0)
-        put(group, row, t, 'ok' if good else 'bad', secs(n) if n > 0 else '', b.get('web_url') or c['details_url'])
+        put(group, row, t, 'ok' if good else 'bad', secs(n) if n > 0 else '', (not good and b.get('build_logs_url')) or b.get('web_url') or c['details_url'])
         if not good:
             problems.append((t, 'Build', 'Build', why(b.get('build_logs_url')), b.get('build_logs_url') or c['details_url']))
         continue
@@ -167,17 +168,23 @@ for d in data:
         dur = re.search(r'Duration: (\d+)s', log)
         passed = 'RESULT: PASS' in log
         fail = re.search(r'\[   FAIL   \] :: (.+)', log)
+        skip = re.search(r':: SKIP: (.+)', log)
         turn = int((re.search(r'-(\d+)/data/', link) or [0, 0])[1])
-        found.append((name, (turn, start[1] if start else ''), title, passed, int(dur[1]) if dur else 0, fail, link))
-    for name, _, title, passed, dur, fail, link in sorted(found, key=lambda x: x[1]):
-        put(name.rsplit('/', 1)[1], title, t, 'ok' if passed else 'bad', secs(dur), link)
+        found.append((name, (turn, start[1] if start else ''), title, passed, int(dur[1]) if dur else 0, fail, skip, link))
+    for name, _, title, passed, dur, fail, skip, link in sorted(found, key=lambda x: x[1]):
+        if passed and title in ('Setup', 'Cleanup'):
+            continue
+        # a step that says SKIP did not prove anything, so it is not a pass
+        put(name.rsplit('/', 1)[1], title, t, 'bad' if not passed else 'none' if skip else 'ok', skip[1].strip() if passed and skip else secs(dur), link)
         if not passed:
             problems.append((t, name.rsplit('/', 1)[1], title, fail[1][:160] if fail else 'failed', link))
     if not found:
         put(group, row, t, 'ok' if good else 'bad', '' if good else 'failed', d['url'])
         if not good:
             problems.append((t, row, row, 'failed', d['url']))
-    shots += [(t, l, p) for l, p in d['png']]
+    # in the order the test made them, which its log tells
+    told = ''.join(x[2] for x in sorted(d['phases'], key=lambda x: int((re.search(r'-(\d+)/data/', x[1]) or [0, 0])[1])))
+    shots += sorted(((t, l, p) for l, p in d['png']), key=lambda s: (told + s[1].rsplit('/', 1)[1]).index(s[1].rsplit('/', 1)[1]))
 
 order = sorted(targets, key=lambda t: ('rawhide' in t, t.rsplit('-', 1)[0], t.rsplit('-', 1)[1] != 'x86_64', t))
 done = [d for d in data if d['check']['status'] == 'completed']
@@ -217,6 +224,6 @@ result = {
     'repo': repo, 'pr': pr, 'title': info['title'], 'url': info['html_url'], 'commit': sha, 'generated': time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime()),
     'checks': {'total': len(data), 'passed': passed, 'failed': len(done) - passed, 'running': waiting},
     'targets': [target(t) for t in order], 'groups': groups, 'causes': list(causes.values()),
-    'screenshots': [{'target': t, 'link': l, 'png_base64': base64.b64encode(p).decode()} for t, l, p in sorted(shots, key=lambda x: order.index(x[0]))]}
+    'screenshots': [{'target': t, 'name': l.rsplit('/', 1)[1][:-4], 'link': l, 'png_base64': base64.b64encode(p).decode()} for t, l, p in sorted(shots, key=lambda x: order.index(x[0]))]}
 json.dump(result, open(out, 'w'), indent=1)
 print(result['checks'], [(g['name'], g['summary'], len(g['steps'])) for g in groups], 'causes', len(causes), 'shots', len(shots))
