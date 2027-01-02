@@ -28,3 +28,5 @@ sudo dnf install protonplus
 
 - Packaging: [this repository](https://github.com/wehagy/rpm-protonplus/issues)
 - Anything else: [upstream](https://github.com/Vysp3r/ProtonPlus/issues)
+
+<!-- test report proof -->
