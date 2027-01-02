@@ -1,0 +1,21 @@
+name: Test report
+
+on:
+  check_run:
+    types: [completed]
+
+permissions:
+  checks: read
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: test-report-${{ github.event.check_run.head_sha }}
+
+jobs:
+  publish:
+    if: github.event.check_run.app.slug == 'packit-as-a-service'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: wehagy/rpm-bcachefs-tools-test@f19d4d321237f7f34f69f18ad95edb55d577360e
