@@ -67,7 +67,9 @@ def load(c):
         return d
     for m in re.finditer(r'<testcase name="([^"]+)" result="([^"]+)" time="(\d+)"(.*?)</testcase>', xml, re.S):
         name, result, t, body = m.groups()
-        links = sorted(set(re.findall(r'href="([^"]+)"', body)))
+        links = re.findall(r'href="([^"]+)"', body)
+        # the last mention of each one: there the steps are in running order
+        links = list(dict.fromkeys(links[::-1]))[::-1]
         d['cases'].append((name, result, int(t), links))
         for l in links:
             if re.search(r'/data/[^/]+/output\.txt$', l):

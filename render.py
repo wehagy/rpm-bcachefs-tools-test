@@ -149,8 +149,8 @@ main>.first{margin-top:20px}.first .causes{margin:0}.rest{margin-top:16px;font-s
 @media(min-width:800px){.line .wall{display:grid;grid-template-columns:repeat(var(--all),minmax(0,1fr));margin-top:14px}.line .shelf,.line .row{display:contents}
 .line .shelf>h3{grid-column:span var(--each);margin:0 0 10px;padding:0;min-height:0;text-align:center;background:none;border:0}.line .row>:first-child:not([open]),.line .row>:first-child>summary{margin-left:12px}}
 /* One line for each test, under one header that names the machines */
-.lines>li{padding:7px 0;gap:16px}.lines h3{font-weight:600}.lines .tally .bad{color:var(--red)}.strip{display:flex;gap:10px}.strip>div{display:grid;grid-template-columns:repeat(var(--k),var(--w,50px));justify-items:center}
-.lines .head{align-items:end;font-size:12px;color:var(--soft);padding:0 0 4px}.head .strip>div>*{line-height:1.3}.head b{grid-column:1/-1;font-size:13px;color:var(--ink)}
+.lines>li{padding:7px 0;gap:16px}.lines h3{font-weight:600}.lines .tally .bad{color:var(--red)}.strip{display:flex;gap:10px}.strip>div{display:grid;grid-template-columns:repeat(var(--k),var(--w,54px));justify-items:center}
+.lines .head{align-items:end;font-size:13px;color:var(--soft);padding:0 0 4px}.head .strip>div>*{line-height:1.3}.head b{grid-column:1/-1;font-size:13px;color:var(--ink)}
 .tight{--w:26px}.tight .head .strip span{writing-mode:vertical-rl;transform:rotate(180deg);margin-top:4px}.key .mark{width:13px;height:13px;vertical-align:-2px}
 @media(prefers-color-scheme:dark){.lines .tally .bad{color:#ff8a7d}}
 @media(max-width:760px){.lines{--w:26px}.lines .head .strip span{writing-mode:vertical-rl;transform:rotate(180deg);margin-top:4px}}
@@ -170,8 +170,8 @@ class Report:
             if re.fullmatch(r"[A-Za-z0-9+/=\s]+", s["png_base64"]):
                 self.screens.setdefault(s["target"], []).append(s)
         self.shots = {t: s[0] for t, s in self.screens.items()}  # the face of each machine
-        # all the screens are shown from one machine: the newest stable release, x86_64 first
-        self.model = max(self.screens, default=None, key=lambda t: ("rawhide" not in t, "x86_64" in t, t))
+        # all the screens are shown from one machine: one that has them all, then the newest stable release, x86_64 first
+        self.model = max(self.screens, default=None, key=lambda t: (len(self.screens[t]), "rawhide" not in t, "x86_64" in t, t))
         self.cause_of = {w["target"]: n for n, c in enumerate(data["causes"], 1) for w in c["where"]}
         # the same picture from several machines is stored once
         self.pictures = list(dict.fromkeys("".join(s["png_base64"].split()) for s in [*self.shots.values(), *self.screens.get(self.model, [])]))
@@ -205,15 +205,18 @@ class Report:
         return both(out)
 
     def title(self, g):
-        return g["summary"] or {"build": "The package builds", "review": "The package follows the Fedora packaging rules"}.get(g["kind"], g["name"])
+        return g["summary"] or {"build": "The package builds", "review": "fedora-review finds no issues in the package"}.get(g["kind"], g["name"])
 
     def machine(self, tid):
         """What this machine is (a computer, or a box when nothing but the build ran) and how it ended."""
         run = [(g, s, s["cells"][tid]) for g in self.d["groups"] for s in g["steps"] if tid in s["cells"]]
         state = worst([c["state"] for _, _, c in run])
-        tests = [g for g in self.d["groups"] if g["kind"] == "test" and any(tid in s["cells"] for s in g["steps"])]
+        # a test whose every step was skipped here did not pass here
+        ends = [(g, worst([s["cells"][tid]["state"] for s in g["steps"] if tid in s["cells"]])) for g in self.d["groups"]
+                if g["kind"] == "test" and any(tid in s["cells"] for s in g["steps"])]
+        tests, skipped = [g for g, end in ends if end != "none"], sum(end == "none" for _, end in ends)
         first = next(((g, s) for g, s, c in run if c["state"] == "bad"), None)
-        waiting = list(dict.fromkeys("the build" if g["kind"] == "build" else g["name"] for g, _, c in run if c["state"] == "wait"))
+        waiting = list(dict.fromkeys({"build": "the build", "review": "fedora-review"}.get(g["kind"], g["name"]) for g, _, c in run if c["state"] == "wait"))
         if state == "bad":
             say = "Did not build" if first[0]["kind"] == "build" else f'First failed at “{first[1]["title"]}”'
         elif state == "wait":
@@ -223,10 +226,12 @@ class Report:
         elif state == "none":
             say = "Nothing ran here"
         else:
-            say = (f'{count(len(tests), "test")} passed' + (", Fedora rules too" if any(g["kind"] == "review" for g, _, _ in run) else "")) if tests else "Built, never tested"
+            review = " and fedora-review" * any(g["kind"] == "review" for g, _, _ in run)
+            say = f'{count(len(tests), "test")}{review} passed' if tests else "Built, not tested here"
+        say += f'. {count(skipped, "test")} skipped' if skipped else ""
         art = state if tests or state == "none" else {"ok": "box", "bad": "boxbad", "wait": "boxwait"}[state]
         parts = [worst([s["cells"][tid]["state"] for s in g["steps"] if tid in s["cells"]]) for g in self.d["groups"] if any(tid in s["cells"] for s in g["steps"])]
-        return {"state": state, "art": art, "say": say, "tests": tests, "parts": parts}
+        return {"state": state, "art": art, "say": say, "tests": tests, "skipped": skipped, "parts": parts}
 
     def first(self, tid, group, step):
         """Whether this step is the first failure of the machine; None when the data does not say."""
@@ -282,7 +287,7 @@ class Report:
             for s in g["steps"]:
                 c, name = s["cells"].get(tid), escape(s["title"])
                 if not c:
-                    rows += f'<li class="off">{mark("none")}<span>{name} <small>not run here</small></span></li>'
+                    rows += f'<li class="off">{mark("none")}<span>{name} <small>{"not run so far" if self.machines[tid]["state"] == "wait" else "not run here"}</small></span></li>'
                     continue
                 note = "" if c["state"] == "wait" else f' <small>{escape(c["text"])}</small>'
                 label = f'Log of {s["title"]} on {self.names[tid]}'
@@ -298,7 +303,7 @@ class Report:
             shot = link(self.shots[tid]["link"], pic, f"Open the screenshot from {self.names[tid]}", "photo")
             more = [link(s["link"], escape(self.caption(s)), f"Screenshot of {self.caption(s)} on {self.names[tid]}") for s in self.screens[tid][1:]]
             shot += f"<p>Other screens: {both(more)}</p>" if more else ""
-        return f'<div class="panel"><h4>{escape(self.names[tid])}</h4><p class="hint">Every step is a link to its log.</p><div class="steps">{shot}{"".join(out)}</div></div>'
+        return f'<div class="panel"><h4>{escape(self.names[tid])}</h4><div class="steps">{shot}{"".join(out)}</div></div>'
 
     def caption(self, shot):
         return shot.get("name", "window").replace("-", " ").capitalize()
@@ -309,7 +314,7 @@ class Report:
         if len(shots) < 2:
             return ""
         items = "".join("<li>" + link(s["link"], f'<i class="shot shot{self.index(s)}"></i>{escape(self.caption(s))}', f"Open the screenshot of {self.caption(s)}") + "</li>" for s in shots)
-        others = " The other machines keep theirs inside." if len(self.screens) > 1 else ""
+        others = " Open another machine to see its screens." if len(self.screens) > 1 else ""
         return f'<section><h2>The screens</h2><p class="hint">From {escape(self.names[self.model])}.{others}</p><ul class="screens">{items}</ul></section>'
 
     def shelf(self, number, name, row):
@@ -330,17 +335,17 @@ class Report:
         n = {s: sum(m["state"] == s for m in self.machines.values()) for s in WORDS}
         fine = [i for i, m in self.machines.items() if m["state"] == "ok" and m["tests"]]
         boxes = [i for i, m in self.machines.items() if m["art"] == "box"]
-        said = []
+        said, skipped = [], any(m["skipped"] for m in self.machines.values())
         if n["bad"] or k["failed"]:
             state, head = "bad", {0: "Something broke", 1: "One thing broke", 2: "Two things broke", 3: "Three things broke"}.get(causes, f"{causes} things broke")
             said.append(f'{k["failed"]} of {count(k["total"], "check")} failed.')
             if fine:
-                said.append(f"Every test passed on {self.places(fine)}.")
+                said.append(f"Every test {'that ran ' * skipped}passed on {self.places(fine)}.")
         elif n["wait"] or k["running"]:
             state, head = "wait", "Still running"
             said.append(f'Nothing has failed so far. {k["passed"]} of {count(k["total"], "check")} passed, {k["running"]} still running.')
         elif n["ok"]:
-            state, head = "ok", "Everything that ran passed" if boxes else "Everything passed"
+            state, head = "ok", "Everything that ran passed" if boxes or skipped else "Everything passed"
             said.append(f'{k["passed"]} of {count(k["total"], "check")} passed.' + (f" Tests ran on {self.places(fine)}." if fine else ""))
         else:
             state, head = "none", "No results yet"
@@ -364,7 +369,8 @@ class Report:
                 f'<p class="rest">{self.rest}</p><p class="hint">Each underlined architecture opens its log.</p></section>') if items else ""
 
     def tested(self):
-        head = "".join(f'<div><b>{escape(name.replace("Fedora ", ""))}</b>' + "".join(f'<span>{escape(c.replace("Fedora ", "")) if c in row else ""}</span>' for c in self.cols) + "</div>"
+        tight = " tight" if len(self.shelves) * len(self.cols) > 9 else ""
+        head = "".join(f'<div><b>{escape(name.replace("Fedora ", "") if tight else name)}</b>' + "".join(f'<span>{escape(c.replace("Fedora ", "")) if c in row else ""}</span>' for c in self.cols) + "</div>"
                        for name, row in self.shelves.items())
         items, seen = "", set()
         for g in self.d["groups"]:
@@ -393,9 +399,23 @@ class Report:
                 # the steps after it did not prove anything there, so the reader must know how far the test got
                 where = f" at step {step} of {steps}," if steps > 1 else ""
                 said.append(f'<span class="bad">Failed{where} on {self.places(tids)}</span>' if not n
-                            else f'<span>Failed later{where} on the {"machine" if len(tids) == 1 else "machines"} marked {n}</span>')
-            skipped = {(s["title"], c["text"]) for s in g["steps"] for c in s["cells"].values() if c["state"] == "none"}
-            said += [f"<span>Skipped: {escape(title)}, {escape(why)}</span>" for title, why in sorted(skipped)]
+                            else f'<span>Failed later{"," * bool(where)}{where} on {self.places(tids)}</span>')
+            skipped = {}  # says where, unless every machine skipped it
+            for s in g["steps"]:
+                for tid, c in s["cells"].items():
+                    if c["state"] == "none":
+                        skipped.setdefault((s["title"], c["text"], len(s["cells"])), []).append(tid)
+            for (title, why, total), tids in sorted(skipped.items()):
+                said.append(f'<span>Skipped{"" if len(tids) == total else f" on {self.places(tids)}"}: {escape(title)}, {escape(why)}</span>')
+            # a green mark must not hide a step that never ran on that machine
+            gaps = {}
+            for tid in tally["ok"]:
+                missing = tuple(s["title"] for s in g["steps"] if tid not in s["cells"])
+                if missing:
+                    gaps.setdefault(missing, []).append(tid)
+            for missing, tids in gaps.items():
+                what = both(f"“{escape(t)}”" for t in missing) if len(missing) < 4 else f"{len(missing)} of {steps} steps"
+                said.append(f"<span>Not run on {self.places(tids)}: {what}</span>")
             if tally["wait"]:
                 said.append(f'<span class="wait">Still running on {self.places(tally["wait"])}</span>')
             if tally["none"]:
@@ -403,9 +423,8 @@ class Report:
             if tally["none"] and not said:
                 said.append(f'<span>Ran on {len(self.targets) - len(tally["none"])} of {count(len(self.targets), "machine")}</span>')
             items += f'<li><div><h3>{escape(self.title(g))}</h3><p class="tally">{"".join(said)}</p></div><div class="strip">{strip}</div></li>'
-        key = [(numbered(1), "first failure of a machine, with its cause")] * ("first" in seen) + [(mark("later"), "failed later on that machine")] * ("later" in seen)
+        key = [(numbered(1), "first failure on that machine, numbered as at the top")] * ("first" in seen) + [(mark("later"), "failed later on the same machine")] * ("later" in seen)
         key = "".join(f"<span>{sign}{text}</span>" for sign, text in key + [(mark("none"), "did not run there")] * ("none" in seen))
-        tight = " tight" if len(self.shelves) * len(self.cols) > 9 else ""
         return (f'<section><h2>What was tested</h2><p class="hint key"><span>Each mark opens its log.</span>{key}</p>'
                 f'<ul class="tests lines{tight}" style="--k:{len(self.cols)}"><li class="head"><p></p><div class="strip">{head}</div></li>{items}</ul></section>')
 
@@ -424,11 +443,12 @@ class Report:
         body = self.tested() + self.gallery() + fleet if self.calm else fleet + self.tested() + self.gallery()
         known = [GLOSSARY[a] for a in dict.fromkeys(t["arch"] for t in d["targets"]) if a in GLOSSARY]
         known += ["rawhide is the Fedora in development"] * any("rawhide" in t["release"] for t in d["targets"])
-        words = f"<p>{both(known)}.</p>" if known else ""
+        words = "<p>A check is one build, one run of all the tests or one fedora-review, on one machine.</p>" + (f"<p>{both(known)}.</p>" if known else "")
+        still = " This page does not update by itself." if d["checks"]["running"] or any(m["state"] == "wait" for m in self.machines.values()) else ""
         return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark"><title>{escape(d["repo"])} {escape(str(d["pr"]))} test report</title><style>{css}</style></head><body>{SYMBOLS}<main>
-<header>{self.verdict()}</header>{self.causes()}
-{body}<footer><p class="from">{pr}. {escape(d["title"])}</p>{words}Commit {escape(d["commit"][:10])}. Written {escape(d["generated"])}.</footer></main></body></html>"""
+<header>{self.verdict()}<p class="hint">Commit {escape(d["commit"][:10])}, as of {escape(d["generated"])}.{still}</p></header>{self.causes()}
+{body}<footer><p class="from">{pr}. {escape(d["title"])}</p>{words}</footer></main></body></html>"""
 
 
 if __name__ == "__main__":
